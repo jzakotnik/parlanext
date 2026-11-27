@@ -5,6 +5,8 @@ import { tokens } from "@/lib/tokens";
 import LiveLog, { type LogLine } from "./LiveLog";
 import { HitCard, KfwToggle, StatusBadge, fmtDate, pct } from "./ui";
 import { KFW_LABEL } from "@/lib/kfw-profile";
+import ResultFilters from "./ResultFilters";
+import { filterErgebnisse, LEERE_FILTER, type ErgebnisFilter } from "@/lib/result-filters";
 
 const BEISPIEL = `1. Wie hoch waren die Neuzusagen der KfW Entwicklungsbank für erneuerbare Energien in Subsahara-Afrika in den Jahren 2020 bis 2024?
 2. Welche Länder erhielten die höchsten Zusagen?
@@ -25,6 +27,7 @@ export default function CheckWorkspace() {
   const [shown, setShown] = useState<Record<string, number>>({}); // sichtbare Fundstellen je Einzelfrage
   const [pending, setPending] = useState<{ i: number; v: string[]; left: number } | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
+  const [resultFilter, setResultFilter] = useState<ErgebnisFilter>({ ...LEERE_FILTER });
 
   /** Ruft die Prüfung als Stream ab: Fortschrittszeilen laufen live ins Log, am Ende kommt das Ergebnis. */
   async function call(body: unknown): Promise<CheckResponse> {
@@ -93,6 +96,7 @@ export default function CheckWorkspace() {
   const varianten = f ? (pending && pending.i === sel ? pending.v : f.varianten) : [];
   const terms = useMemo(() => (f ? tokens(f.text + " " + f.varianten.join(" ")) : []), [f]);
   const nearest = f && f.status === "nichts" ? f.treffer[0] : undefined;
+  const visible = useMemo(() => filterErgebnisse(f?.treffer ?? [], resultFilter), [f, resultFilter]);
 
   function togglePick(fid: string, hitId: string) {
     setPicked((p) => {
@@ -218,22 +222,26 @@ export default function CheckWorkspace() {
               </div>
             </div>
 
-            <h2 className="col-title" style={{ marginBottom: 0 }}>Fundstellen · {f.treffer.length}{f.treffer.length > (shown[f.id] ?? SCHRITT) ? ` (${Math.min(shown[f.id] ?? SCHRITT, f.treffer.length)} angezeigt)` : ""}</h2>
+            <ResultFilters hits={f.treffer} value={resultFilter} busy={busy} onChange={(v) => { setResultFilter(v); setShown({}); }} />
+            <h2 className="col-title" style={{ marginBottom: 0 }}>Fundstellen · {visible.length} von {f.treffer.length}{visible.length > (shown[f.id] ?? SCHRITT) ? ` (${Math.min(shown[f.id] ?? SCHRITT, visible.length)} angezeigt)` : ""}</h2>
             <div className="list">
               {busy && <div className="skeleton" />}
-              {f.treffer.slice(0, shown[f.id] ?? SCHRITT).map((h) => (
+              {visible.slice(0, shown[f.id] ?? SCHRITT).map((h) => (
                 <HitCard key={h.id} hit={h} terms={terms}
                   picked={(picked[f.id] ?? []).includes(h.id)} onPick={() => togglePick(f.id, h.id)} />
               ))}
-              {f.treffer.length > (shown[f.id] ?? SCHRITT) && (
+              {visible.length > (shown[f.id] ?? SCHRITT) && (
                 <div className="row" style={{ justifyContent: "center", gap: 10 }}>
                   <button className="btn" onClick={() => setShown((s) => ({ ...s, [f.id]: (s[f.id] ?? SCHRITT) + SCHRITT }))}>
-                    Weitere {Math.min(SCHRITT, f.treffer.length - (shown[f.id] ?? SCHRITT))} anzeigen ({f.treffer.length - (shown[f.id] ?? SCHRITT)} übrig)
+                    Weitere {Math.min(SCHRITT, visible.length - (shown[f.id] ?? SCHRITT))} anzeigen ({visible.length - (shown[f.id] ?? SCHRITT)} übrig)
                   </button>
-                  <button className="btn ghost" onClick={() => setShown((s) => ({ ...s, [f.id]: f.treffer.length }))}>Alle anzeigen</button>
+                  <button className="btn ghost" onClick={() => setShown((s) => ({ ...s, [f.id]: visible.length }))}>Alle anzeigen</button>
                 </div>
               )}
-              {!f.treffer.length && <div className="card empty">Keine Fundstellen mit diesen Suchanfragen und Filtern.</div>}
+              {!visible.length && <div className="card empty">
+                <p>{f.treffer.length ? "Keine Fundstellen mit dieser Filterkombination." : "Keine Fundstellen mit diesen Suchanfragen."}</p>
+                {f.treffer.length > 0 && <button className="btn" onClick={() => setResultFilter({ ...LEERE_FILTER })}>Ergebnisfilter zurücksetzen</button>}
+              </div>}
             </div>
           </main>
 

@@ -245,11 +245,22 @@ npm run build && npm start   # Produktionsbetrieb
 
 **Live-Ablauf:** Während einer Prüfung zeigt die App neben dem Eingabefeld, was gerade passiert (Anfrage zerlegen, Suchvarianten erzeugen, Index durchsuchen, Treffer bewerten, Zitat verifizieren), samt Zeitstempeln und Warnungen, etwa wenn ein GPT-Aufruf scheitert. Nach der Prüfung verschwindet das Fenster; das bleibende Protokoll steht rechts im Ergebnis. Es zeigt Schritte der App, nicht die internen Gedanken des Modells.
 
-**Wie viele Treffer:** Der Anfragen-Check sammelt je Einzelfrage bis zu 50 Fundstellen (zusammengeführt aus allen Suchvarianten) und zeigt zuerst die besten 20, danach lassen sich weitere in 20er-Schritten oder alle auf einmal einblenden. GPT bewertet davon die besten 6. „Antworten durchsuchen“ zeigt 20 Treffer und lädt mit „Mehr laden“ bis zu 100 nach. Alle Grenzen sind per Umgebungsvariable einstellbar (Tabelle unter Einrichtung).
+**Wie viele Treffer:** Der Anfragen-Check sammelt je Einzelfrage bis zu 50 Fundstellen (zusammengeführt aus allen Suchvarianten) und zeigt zuerst die besten 20, danach lassen sich weitere in 20er-Schritten oder alle auf einmal einblenden. GPT bewertet davon die besten 6. „Antworten durchsuchen“ lädt den Kandidatenpool bis zum eingestellten `SUCHE_MAX` (Standard 100) einmal und zeigt zunächst 20 passende Treffer. „Weitere anzeigen“ blendet die nächsten 20 ein. Alle Grenzen sind per Umgebungsvariable einstellbar (Tabelle unter Einrichtung).
 
 **Suchanfragen bearbeiten:** Im Ergebnis lassen sich die Suchanfragen einer Einzelfrage mit × entfernen oder über „+ Suchanfrage“ ergänzen. Die erneute Suche startet nicht sofort, sondern nach einem sichtbaren Zähler von 10 Sekunden, den jede weitere Änderung zurücksetzt. So lassen sich mehrere Chips hintereinander löschen. „Jetzt suchen“ startet sofort, „Verwerfen“ nimmt die Änderungen zurück.
 
 **Ergebnis lesen:** Der Status steht immer als Text und Symbol, nie nur als Farbe. Die Erklärung „Modus: KI-Bewertung“ oder „ohne KI“ steht im Rechercheprotokoll. Sehen Sie dort „ohne KI“ oder die Markierung „Heuristik“, obwohl `AZURE_CHAT_DEPLOYMENT` gesetzt ist, ist der Chat-Aufruf fehlgeschlagen (z. B. falscher Deployment-Name oder keine Quota).
+
+### Filter & Sortierung
+
+In der Suche und unter den Fundstellen jeder geprüften Frage steht ein gemeinsamer Filterbereich:
+
+- **KfW-Bezug:** direkte, indirekte, thematische oder nicht belegte Bezüge auswählen; Mehrfachauswahl möglich.
+- **Datum:** Von/bis einschließlich der Grenztage; Schnellwahl für die letzten 30 oder 90 Tage sowie 12 Monate.
+- **Inhaltsthemen:** Haushalt/FZ, Finanzierung, Standards/Wirksamkeit, Länderrisiken und Klima/Wiederaufbau. Themen stammen aus der KI-Einordnung und den Fachbegriffen aller berücksichtigten Passagen.
+- **Sortierung:** empfohlene Reihenfolge, neueste/älteste zuerst, KfW-Bezug oder Suchähnlichkeit. Unbekannte Daten stehen bei Datumssortierung am Ende.
+
+Die Filter gelten sofort für **alle geladenen Fundstellen**, nicht nur die gerade angezeigte Seite. Innerhalb eines Tabs genügt eine ausgewählte Kategorie (ODER), zwischen Tabs müssen alle Kriterien passen (UND). Die Zähler berücksichtigen die jeweils anderen Filter. Aktive Filter lassen sich einzeln über Chips oder gemeinsam zurücksetzen. Filterwechsel und weiteres Einblenden benötigen keine neuen KI-Aufrufe. Die Oberfläche nennt die Größe des Kandidatenpools; sie behauptet keine vollständige Filterung des gesamten Index. Im Anfragen-Check bleiben Urteil, Beleg und ausgewählte Export-Fundstellen unabhängig vom Anzeigefilter erhalten.
 
 ### KfW-Relevanz einschließlich indirekter Bezüge
 
@@ -265,7 +276,7 @@ Der Schalter **„KfW-Relevanz inkl. indirekter Bezüge“** ist im Anfragen-Che
 
 Das Fachprofil steht in **`config/kfw-profil.json`** (Kontext, Veränderungssignale, Themen, Suchbegriffe und mögliche Auswirkungen). Änderungen benötigen einen neuen App-Build, aber **keine neuen Embeddings und keine Neuindexierung**. Der Modus ist auch per API mit `filter: { kfwRelevanz: true }` verfügbar; ohne das Feld gilt das bisherige Suchverhalten.
 
-Zusätzlicher Aufwand: standardmäßig bis zu vier Chat-Aufrufe in Fünfer-Batches mit maximal zwei gleichzeitigen Aufrufen pro Kandidatenpool. Bei Nachsuchen im Anfragen-Check werden unveränderte, bereits KI-bewertete Passagen wiederverwendet. „Mehr laden“ im Suchbrowser führt die Suche und Bewertung erneut aus.
+Zusätzlicher Aufwand: standardmäßig bis zu vier Chat-Aufrufe in Fünfer-Batches mit maximal zwei gleichzeitigen Aufrufen pro Kandidatenpool. Bei Nachsuchen im Anfragen-Check werden unveränderte, bereits KI-bewertete Passagen wiederverwendet. Ergebnisfilter, Sortierung und „Weitere anzeigen“ im Suchbrowser arbeiten auf dem bereits geladenen Pool.
 
 **Qualität prüfen:** `npm test` prüft u. a. ungetaggte Haushaltstreffer, Fehlzuordnungen anderer Entwicklungsbanken, Filtererhalt und erfundene Zitate mit lokalen Testdaten, ohne Azure-Aufrufe. Für eine fachliche Abnahme zusätzlich echte Drucksachen mit und ohne explizite KfW-Nennung bewerten und die gefundenen relevanten Treffer sowie Fehlalarme mit dem ausgeschalteten Modus vergleichen.
 
