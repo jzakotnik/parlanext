@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "test": "tsx --test tests/*.test.ts",
     "start": "next start",
     "data:init": "node scripts/init-data.mjs",
     "fetch": "tsx --env-file=.env.local scripts/fetch.ts",

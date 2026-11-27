@@ -1,0 +1,37 @@
+{
+  "fokus": "KfW Entwicklungsbank: Finanzierung der Entwicklungszusammenarbeit im Auftrag des Bundes. DEG nur bei erkennbarer Entwicklungsfinanzierung; GIZ, andere Entwicklungsbanken und multilaterale Organisationen sind keine Synonyme der KfW.",
+  "kontext": ["Finanzielle Zusammenarbeit", "Entwicklungszusammenarbeit", "Entwicklungsfinanzierung", "BMZ", "Einzelplan 23", "Partnerländer", "Entwicklungspolitik", "FZ"],
+  "veraenderungen": ["Kürzung", "gekürzt", "reduziert", "Erhöhung", "erhöht", "Änderung", "neu", "Reform", "Risiko", "Krise", "Sanktion", "Aussetzung", "verringert", "Vorgaben"],
+  "themen": [
+    {
+      "label": "Haushalt und Finanzielle Zusammenarbeit",
+      "begriffe": ["Verpflichtungsermächtigung", "Haushalt", "Einzelplan 23", "Finanzielle Zusammenarbeit", "Zusagen", "Mittelabfluss"],
+      "suche": "Finanzielle Zusammenarbeit Verpflichtungsermächtigungen Zusagen Haushalt",
+      "wirkung": "Mögliche Auswirkungen auf den Spielraum für Zusagen und Auszahlungen."
+    },
+    {
+      "label": "Finanzierungsinstrumente",
+      "begriffe": ["Darlehen", "Zuschüsse", "Zuschuss", "Garantie", "Förderkredit", "Kofinanzierung", "Refinanzierung", "Mikrofinanz"],
+      "suche": "Entwicklungsfinanzierung Darlehen Zuschüsse Garantien",
+      "wirkung": "Mögliche Auswirkungen auf Finanzierungsbedingungen und Instrumente."
+    },
+    {
+      "label": "Standards und Wirksamkeit",
+      "begriffe": ["Evaluierung", "Vergabe", "Umwelt- und Sozialstandards", "Menschenrechte", "Wirksamkeit", "Sorgfaltspflicht"],
+      "suche": "Finanzielle Zusammenarbeit Evaluierung Vergabe Umwelt Sozialstandards",
+      "wirkung": "Mögliche Auswirkungen auf Projektprüfung, Durchführung und Evaluierung."
+    },
+    {
+      "label": "Länder- und Umsetzungsrisiken",
+      "begriffe": ["Schulden", "Sanktion", "Staatsstreich", "Schuldentragfähigkeit", "Partnerländer", "Aussetzung"],
+      "suche": "Finanzielle Zusammenarbeit Partnerländer Schulden Risiken",
+      "wirkung": "Mögliche Auswirkungen auf bestehende Vorhaben und deren Umsetzung."
+    },
+    {
+      "label": "Klima und Wiederaufbau",
+      "begriffe": ["Klimafinanzierung", "Klimaschutz", "erneuerbare Energien", "Wiederaufbau", "Wasserversorgung", "Energieinfrastruktur"],
+      "suche": "Entwicklungsfinanzierung Klimafinanzierung Wiederaufbau Programme",
+      "wirkung": "Mögliche neue Aufgaben oder Finanzierungsmöglichkeiten."
+    }
+  ]
+}

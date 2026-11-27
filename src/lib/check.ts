@@ -3,6 +3,8 @@ import { chatJSON } from "./azure";
 import { hasChat, hasIndex, limits } from "./env";
 import { bestSatz, rasteEin, stripPrefix } from "./quote";
 import { searchAntworten, tokens } from "./search";
+import { bewerteKfw } from "./kfw";
+import { kfwSuchvarianten, mergeHit, passagen } from "./kfw-profile";
 import { SCHWELLE, type CheckResponse, type Emit, type Filter, type FrageResult, type Hit, type Status } from "./types";
 
 const Decomp = z.object({
@@ -56,6 +58,7 @@ Zerlege den Text in Einzelfragen. Antworte NUR als JSON: {"fragen":[{"text":stri
 - Abkürzungen ausgeschrieben und umgekehrt (BMZ = Bundesministerium für wirtschaftliche Zusammenarbeit und Entwicklung),
 - kurze Stichwortanfragen (3 bis 6 Wörter) mit Land/Programm/Zeitraum und Schlagwörter, wie sie in Bundestagsdrucksachen vorkommen (Deskriptoren),
 - allgemeinere und speziellere Fassungen (Oberbegriff und Detail).
+Mindestens drei Varianten ohne Institutionsnamen: bewahre Land, Zeitraum und Thema, suche nach Instrumenten und Rahmenbedingungen. Institutionen wie GIZ, DEG, multilaterale Banken und KfW sind keine austauschbaren Synonyme.
 Gib keine Variante mehrfach aus und erfinde keine Fakten, Zahlen oder Namen, die nicht im Text vorkommen.
 Ist der Text nur ein Stichwort oder eine einzelne Frage, gib genau eine Einzelfrage zurück.`,
     text,
@@ -87,7 +90,7 @@ async function bewerteKI(frage: string, treffer: Hit[], emit: Emit, n: number) {
   emit(`Frage ${n}: GPT bewertet die ${Math.min(limits.bewertet, treffer.length)} besten Treffer und sucht ein wörtliches Zitat …`);
   const quellen = treffer
     .slice(0, limits.bewertet)
-    .map((h, i) => `[${i}] ${h.dokumentnummer} (${h.datum ?? "?"})\n${h.passage}`)
+    .map((h, i) => `[${i}] ${h.dokumentnummer} (${h.datum ?? "?"})\n${passagen(h).map((p, n) => `Passage ${n + 1}:\n${p}`).join("\n\n")}`)
     .join("\n\n---\n\n");
   const raw = await chatJSON<unknown>(
     `Du prüfst, ob eine Frage bereits von der Bundesregierung beantwortet wurde. Nutze AUSSCHLIESSLICH die Quellen.
@@ -96,6 +99,7 @@ Antworte als JSON: {"status":"beantwortet"|"teilweise"|"nichts","treffer":Index|
 "offen": Aspekte der Frage (Zeitraum, Land, Programm, Betrag), die die Quellen nicht abdecken; leer bei "beantwortet".
 "folgesuchen": höchstens 2 kurze deutsche Suchanfragen (3 bis 8 Wörter) speziell für diese offenen Aspekte, anders formuliert als die Frage; leer bei "beantwortet".
 "zitat" MUSS ein wörtlicher, zusammenhängender Ausschnitt aus der Quelle [treffer] sein (max. 300 Zeichen), der die Antwort belegt.
+Das Zitat muss aus EINER Passage stammen. Ein möglicher KfW-Bezug beantwortet die Frage noch nicht.
 Ohne Beleg: status "nichts". "beantwortet" nur, wenn alle Aspekte der Frage (Zeitraum, Land, Programm) abgedeckt sind.`,
     `FRAGE:\n${frage}\n\nQUELLEN:\n${quellen}`,
   ).catch((e) => { emit(`Frage ${n}: GPT-Bewertung fehlgeschlagen: ${fehlerText(e)}`, "warn"); return null; });
@@ -116,9 +120,10 @@ async function urteile(frage: string, treffer: Hit[], emit: Emit, n: number): Pr
   if (ki) {
     const h = ki.treffer != null ? treffer[ki.treffer] : undefined;
     const zitat = ki.zitat?.trim();
-    const verifiziert = h && zitat && norm(h.passage).includes(norm(zitat));
+    const quelle = h && zitat ? passagen(h).find((p) => norm(p).includes(norm(zitat))) : undefined;
+    const verifiziert = Boolean(quelle);
     // Verifiziertes Zitat auf ganze Sätze erweitern; reine URL-/Fragment-Zitate verwerfen
-    const satz = verifiziert ? rasteEin(zitat!, h!.passage) : null;
+    const satz = quelle ? rasteEin(zitat!, quelle) : null;
     if (ki.status !== "nichts") {
       if (satz) emit(`Frage ${n}: Zitat aus ${h!.dokumentnummer} wörtlich im Dokument verifiziert ✓`, "ok");
       else emit(verifiziert ? `Frage ${n}: Zitat ist nur ein Fragment bzw. eine URL – wird verworfen` : `Frage ${n}: Zitat ließ sich nicht wörtlich verifizieren – wird verworfen`, "warn");
@@ -145,7 +150,9 @@ async function urteile(frage: string, treffer: Hit[], emit: Emit, n: number): Pr
 /** Schritt 2–4: suchen, bewerten, Beleg verifizieren; bei offenen Aspekten eine Nachsuche. */
 export async function pruefeFrage(f: FrageInput, idx: number, filter: Filter, emit: Emit = noop): Promise<FrageResult> {
   const n = idx + 1;
-  const queries = [...new Set([f.text, ...(f.varianten ?? []).slice(0, 10)].map((q) => q.trim()).filter(Boolean))];
+  const queries = [...new Set([f.text, ...(f.varianten ?? []).slice(0, 10),
+    ...(filter.kfwRelevanz ? kfwSuchvarianten(f.text) : []),
+  ].map((q) => q.trim()).filter(Boolean))];
   const protokoll: FrageResult["protokoll"] = [];
   const byId = new Map<string, Hit>();
   const score = new Map<string, number>();
@@ -162,18 +169,30 @@ export async function pruefeFrage(f: FrageInput, idx: number, filter: Filter, em
       hits.forEach((h, r) => {
         score.set(h.id, (score.get(h.id) ?? 0) + 1 / (60 + r));
         const cur = byId.get(h.id);
-        if (!cur || h.relevanz > cur.relevanz) byId.set(h.id, h);
+        byId.set(h.id, cur ? mergeHit(cur, h) : h);
       });
     });
   }
   const rangliste = () => [...byId.values()].sort((a, b) => (score.get(b.id)! - score.get(a.id)!) || b.relevanz - a.relevanz).slice(0, limits.maxTreffer);
+  // Lokaler Cache gilt nur für identische Passagen innerhalb dieser Prüfung.
+  const bewertet = new Map<string, Hit>();
+  async function fundstellen() {
+    const liste = rangliste().map((h) => {
+      const old = bewertet.get(h.id);
+      return old && JSON.stringify(passagen(old)) === JSON.stringify(passagen(h)) ? { ...h, kfwRelevanz: old.kfwRelevanz } : h;
+    });
+    const result = filter.kfwRelevanz ? await bewerteKfw(liste, f.text, emit) : liste;
+    result.forEach((h) => bewertet.set(h.id, h));
+    return result;
+  }
 
   emit(`Frage ${n}: durchsuche den Index mit ${queries.length} Suchanfragen (Vektor + Stichwort) …`);
   await suche(queries, false);
-  let treffer = rangliste();
+  let treffer = await fundstellen();
   emit(`Frage ${n}: ${byId.size} verschiedene Dokumente gefunden, ${treffer.length} davon werden angezeigt, die ${Math.min(limits.bewertet, treffer.length)} besten bewertet`);
 
   let u = await urteile(f.text, treffer, emit, n);
+  let belegHit = treffer.find((h) => h.id === u.beleg?.hitId);
 
   // Nachsuche: Die KI nennt offene Aspekte und passende Suchanfragen; einmal suchen, dann neu bewerten.
   const folge = [...new Set(u.folgesuchen.map((q) => q.trim().slice(0, 180)).filter(Boolean))]
@@ -181,19 +200,34 @@ export async function pruefeFrage(f: FrageInput, idx: number, filter: Filter, em
   if (u.status !== "beantwortet" && u.bewertung === "ki" && folge.length) {
     emit(`Frage ${n}: offene Aspekte${u.offen.length ? ` (${u.offen.slice(0, 3).map((o) => kurz(o, 50)).join("; ")})` : ""} – Nachsuche mit ${folge.length} Anfrage${folge.length === 1 ? "" : "n"} …`);
     const vorher = byId.size;
+    const vorherPassagen = JSON.stringify([...byId.values()].map((h) => [h.id, passagen(h)]));
     await suche(folge, true);
-    if (byId.size > vorher) {
-      treffer = rangliste();
+    if (byId.size > vorher || vorherPassagen !== JSON.stringify([...byId.values()].map((h) => [h.id, passagen(h)]))) {
+      treffer = await fundstellen();
       emit(`Frage ${n}: ${byId.size - vorher} weitere Dokumente gefunden, bewerte neu`);
       const u2 = await urteile(f.text, treffer, emit, n);
       // Nur übernehmen, wenn die Nachsuche nicht schlechter ist (ein verifizierter Beleg der ersten Runde bleibt erhalten)
-      if (RANG[u2.status] >= RANG[u.status]) u = u2;
+      if (RANG[u2.status] >= RANG[u.status]) {
+        u = u2;
+        belegHit = treffer.find((h) => h.id === u.beleg?.hitId);
+      }
       else emit(`Frage ${n}: Nachsuche brachte kein besseres Urteil – erstes Ergebnis bleibt`);
-    } else emit(`Frage ${n}: Nachsuche fand keine neuen Dokumente`);
+    } else emit(`Frage ${n}: Nachsuche fand keine neuen Dokumente oder Passagen`);
   }
 
   // Der Beleg muss in der Trefferliste stehen (kann nach der Nachsuche aus der Top-Liste gerutscht sein)
-  if (u.beleg && !treffer.some((h) => h.id === u.beleg!.hitId) && byId.has(u.beleg.hitId)) treffer = [byId.get(u.beleg.hitId)!, ...treffer];
+  if (u.beleg && belegHit) {
+    // Auch die ursprüngliche Belegpassage erhalten, wenn neue Suchvarianten andere Passagen auswählen.
+    const source = passagen(belegHit).find((p) => norm(p).includes(norm(u.beleg!.zitat)));
+    const current = treffer.find((h) => h.id === belegHit!.id);
+    if (!current) treffer = [belegHit, ...treffer];
+    else if (source && !passagen(current).some((p) => norm(p).includes(norm(u.beleg!.zitat)))) {
+      treffer = treffer.map((h) => h.id === current.id ? {
+        ...h, passage: source, passagen: [source, ...passagen(h).filter((p) => p !== source)].slice(0, 3),
+        kfwRelevanz: belegHit!.kfwRelevanz,
+      } : h);
+    }
+  }
 
   emit(`Frage ${n}: ${u.status === "beantwortet" ? "beantwortet" : u.status === "teilweise" ? "teilweise beantwortet" : "nichts Belegbares gefunden"}`, u.status === "nichts" ? "info" : "ok");
   return {

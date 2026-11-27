@@ -87,6 +87,7 @@ Optionale Einstellungen:
 | `CHECK_ANZEIGE` | Zuerst angezeigte Fundstellen und Schrittweite von „Weitere anzeigen“, Standard `20` |
 | `CHECK_BEWERTET` | So viele Treffer bewertet GPT (mehr = mehr Token), Standard `6` |
 | `SUCHE_MAX` | Maximum auf „Antworten durchsuchen“ (Schaltfläche „Mehr laden“ in 20er-Schritten), Standard `100` |
+| `KFW_BEWERTET` | Dokumente für die zusätzliche KfW-Relevanzbewertung je Kandidatenpool, Standard `20`, Maximum `50` |
 | `EMBED_TIMEOUT_MS` | Zeitlimit je Embedding-Aufruf, Standard `120000` (2 min); bei Überschreitung wird der Batch geteilt und wiederholt |
 | `EMBED_MAX_TOKENS` | Geschätzte Obergrenze je Anfrage, Standard `100000` (Azure-Limit: 300.000) |
 
@@ -250,6 +251,24 @@ npm run build && npm start   # Produktionsbetrieb
 
 **Ergebnis lesen:** Der Status steht immer als Text und Symbol, nie nur als Farbe. Die Erklärung „Modus: KI-Bewertung“ oder „ohne KI“ steht im Rechercheprotokoll. Sehen Sie dort „ohne KI“ oder die Markierung „Heuristik“, obwohl `AZURE_CHAT_DEPLOYMENT` gesetzt ist, ist der Chat-Aufruf fehlgeschlagen (z. B. falscher Deployment-Name oder keine Quota).
 
+### KfW-Relevanz einschließlich indirekter Bezüge
+
+Der Schalter **„KfW-Relevanz inkl. indirekter Bezüge“** ist im Anfragen-Check und Suchbrowser standardmäßig aktiv. Fokus ist die **KfW Entwicklungsbank**, nicht die gesamte inländische Förderung der Bankengruppe.
+
+- **Breitere Suche:** Zusätzliche Suchvarianten ohne KfW-Namen verbinden die Frage mit Finanzieller Zusammenarbeit und passenden Fachthemen. Im Suchbrowser werden je Variante mindestens 60 Kandidaten gesucht; ohne Suchtext werden die fünf Themen des Fachprofils durchsucht. Ein über die API gesetzter `tags: ["kfw"]`-Filter wird in diesem Modus aufgehoben, andere Tags, Datum und Vorgangstyp bleiben erhalten.
+- **Mehr Kontext:** Bis zu drei passende Frage-Antwort-Passagen pro Dokument bleiben erhalten und werden bei beiden Bewertungen berücksichtigt. Weitere Passagen lassen sich auf der Trefferkarte aufklappen.
+- **Eigene Einordnung:** Direkt (explizite KfW-Nennung), indirekt (möglicher konkreter Wirkungszusammenhang), thematische Nähe oder kein Bezug in den ausgewerteten Passagen. „Warum relevant?“ erklärt die Einordnung; „Textgrundlage“ zeigt den Beleg mit Drucksache und Datum. Der bisherige wortbasierte KfW-Tag wird auf diesen Karten durch die Einordnung ersetzt.
+- **Belege:** KI-Zitate müssen wörtlich in einer einzelnen gelieferten Passage vorkommen. Mögliche Auswirkungen sind Ableitungen, keine nachgewiesene KfW-Beteiligung. Die Zitatprüfung bestätigt den Wortlaut, nicht automatisch die fachliche Richtigkeit der Ableitung.
+- **Sortierung:** Ein begrenzter Relevanzbonus ergänzt den Suchrang. Die Prozentanzeige heißt **Suchähnlichkeit**; sie ist keine Wahrscheinlichkeit für KfW-Relevanz. Der Status „beantwortet“ wird weiterhin gesondert anhand der ursprünglichen Frage geprüft.
+- **Ohne KI / bei Fehlern / außerhalb des KI-Limits:** Sichtbar als „Regelbasierter Hinweis“. Kombinationen aus EZ-Kontext, Fachthema und Veränderungssignal liefern mögliche indirekte Bezüge; ein einzelnes Thema genügt dafür nicht.
+- **Export:** Der Recherchevermerk enthält Einordnung, Begründung und Textgrundlage der ausgewählten Fundstellen.
+
+Das Fachprofil steht in **`config/kfw-profil.json`** (Kontext, Veränderungssignale, Themen, Suchbegriffe und mögliche Auswirkungen). Änderungen benötigen einen neuen App-Build, aber **keine neuen Embeddings und keine Neuindexierung**. Der Modus ist auch per API mit `filter: { kfwRelevanz: true }` verfügbar; ohne das Feld gilt das bisherige Suchverhalten.
+
+Zusätzlicher Aufwand: standardmäßig bis zu vier Chat-Aufrufe in Fünfer-Batches mit maximal zwei gleichzeitigen Aufrufen pro Kandidatenpool. Bei Nachsuchen im Anfragen-Check werden unveränderte, bereits KI-bewertete Passagen wiederverwendet. „Mehr laden“ im Suchbrowser führt die Suche und Bewertung erneut aus.
+
+**Qualität prüfen:** `npm test` prüft u. a. ungetaggte Haushaltstreffer, Fehlzuordnungen anderer Entwicklungsbanken, Filtererhalt und erfundene Zitate mit lokalen Testdaten, ohne Azure-Aufrufe. Für eine fachliche Abnahme zusätzlich echte Drucksachen mit und ohne explizite KfW-Nennung bewerten und die gefundenen relevanten Treffer sowie Fehlalarme mit dem ausgeschalteten Modus vergleichen.
+
 ![Fundstellen mit Tags, Relevanz und hervorgehobenen Suchbegriffen, daneben das Rechercheprotokoll](assets/screenshot3.png)
 *Fundstellen mit Tags („KfW-Bezug“, „BMZ-Bezug“, „Entwicklungszusammenarbeit“), Relevanz in Prozent und hervorgehobenen Suchbegriffen. Rechts das Rechercheprotokoll mit allen zehn Suchvarianten und deren Trefferzahl.*
 
@@ -266,7 +285,7 @@ npm run build && npm start   # Produktionsbetrieb
 **Vertrauensregeln**
 
 - Urteil nur mit wörtlichem Zitat, Datum und PDF-Link. Das Zitat wird auf den **ganzen Satz** erweitert (Abkürzungen wie „z. B.“, „Mio.“, Dezimalpunkte und Daten wie „1. Januar“ zählen nicht als Satzende); zitiert die KI nur einen Link oder ein Satzfragment unter 40 Zeichen, wird es verworfen. Ohne KI zeigt die Heuristik den passendsten Satz statt eines abgeschnittenen Textanfangs.
-- Bei „nichts gefunden“ zeigt die App die verwendeten Suchanfragen und Filter und den nächsten Treffer unter der Relevanzschwelle (0,55).
+- Bei „nichts gefunden“ zeigt die App die verwendeten Suchanfragen und Filter und den nächsten Treffer mit seiner Suchähnlichkeit. Ohne KI gilt die Relevanzschwelle 0,55.
 - Antworten, die älter als 12 Monate sind, werden markiert.
 - Ohne Chat-Modell gibt es nur eine Hinweis-Einstufung („teilweise“) und nie „beantwortet“.
 

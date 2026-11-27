@@ -3,7 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { CheckResponse, Filter, FrageResult } from "@/lib/types";
 import { tokens } from "@/lib/tokens";
 import LiveLog, { type LogLine } from "./LiveLog";
-import { HitCard, StatusBadge, fmtDate, pct } from "./ui";
+import { HitCard, KfwToggle, StatusBadge, fmtDate, pct } from "./ui";
+import { KFW_LABEL } from "@/lib/kfw-profile";
 
 const BEISPIEL = `1. Wie hoch waren die Neuzusagen der KfW Entwicklungsbank für erneuerbare Energien in Subsahara-Afrika in den Jahren 2020 bis 2024?
 2. Welche Länder erhielten die höchsten Zusagen?
@@ -11,7 +12,7 @@ const BEISPIEL = `1. Wie hoch waren die Neuzusagen der KfW Entwicklungsbank für
 
 export default function CheckWorkspace() {
   const [text, setText] = useState("");
-  const [filter, setFilter] = useState<Filter>({});
+  const [filter, setFilter] = useState<Filter>({ kfwRelevanz: true });
   const [data, setData] = useState<CheckResponse | null>(null);
   const [fragen, setFragen] = useState<FrageResult[]>([]);
   const [sel, setSel] = useState(0);
@@ -109,6 +110,11 @@ export default function CheckWorkspace() {
       q.treffer.filter((h) => ids.has(h.id)).forEach((h) => {
         lines.push(`- Fundstelle: ${h.dokumentnummer} vom ${fmtDate(h.datum)} – ${h.titel}${h.pdf_url ? ` (${h.pdf_url})` : ""}`);
         if (q.beleg?.hitId === h.id) lines.push(`  > „${q.beleg.zitat}“`);
+        if (h.kfwRelevanz) {
+          lines.push(`  KfW-Relevanz: ${KFW_LABEL[h.kfwRelevanz.stufe]} (${h.kfwRelevanz.bewertung === "ki" ? "KI" : "regelbasierter Hinweis"})`,
+            `  Themen: ${h.kfwRelevanz.themen.join(", ") || "–"}`, `  Einordnung: ${h.kfwRelevanz.begruendung}`);
+          if (h.kfwRelevanz.zitat) lines.push(`  Textgrundlage: „${h.kfwRelevanz.zitat}“`);
+        }
       });
       lines.push(`Suchanfragen: ${q.protokoll.map((p) => `„${p.query}“ (${p.treffer}${p.folgesuche ? ", Nachsuche" : ""})`).join("; ")}`, "");
     });
@@ -132,6 +138,7 @@ export default function CheckWorkspace() {
           placeholder="Anfrage, einzelne Frage oder Stichworte einfügen …"
           onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") run(); }} />
         <div className="bar">
+          <KfwToggle value={!!filter.kfwRelevanz} onChange={(kfwRelevanz) => setFilter({ ...filter, kfwRelevanz })} disabled={busy} />
           <label className="toggle">ab <input type="date" className="input" style={{ padding: "2px 8px" }} value={filter.von ?? ""} onChange={(e) => setFilter({ ...filter, von: e.target.value || undefined })} /></label>
           <span className="spacer" />
           <button className="btn ghost" onClick={() => setText(BEISPIEL)}>Beispiel einfügen</button>
@@ -205,7 +212,7 @@ export default function CheckWorkspace() {
                   <>
                     <b>Kein belegbares Ergebnis.</b> {f.begruendung}
                     {f.offen?.length ? <p style={{ margin: "8px 0 0", color: "var(--ink-2)", fontSize: 14 }}>Offen: {f.offen.join("; ")}</p> : null}
-                    {nearest && <p style={{ margin: "8px 0 0", color: "var(--ink-2)", fontSize: 14 }}>Nächster Treffer: {nearest.dokumentnummer} ({pct(nearest.relevanz)}, unter der Schwelle von {pct(data.schwelle)}).</p>}
+                    {nearest && <p style={{ margin: "8px 0 0", color: "var(--ink-2)", fontSize: 14 }}>Nächster Treffer: {nearest.dokumentnummer} (Suchähnlichkeit {pct(nearest.relevanz)}; kein verifizierter Antwortbeleg).</p>}
                   </>
                 )}
               </div>

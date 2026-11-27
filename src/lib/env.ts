@@ -26,4 +26,5 @@ export const limits = {
   anzeige: zahl("CHECK_ANZEIGE", 20),          // zuerst angezeigt (und Schrittweite von „Weitere anzeigen“)
   bewertet: zahl("CHECK_BEWERTET", 6, 1, 15),  // so viele Treffer bewertet GPT (kostet Token)
   sucheMax: zahl("SUCHE_MAX", 100),            // Maximum auf „Antworten durchsuchen“
+  kfwBewertet: zahl("KFW_BEWERTET", 20, 1, 50), // KI-Relevanzbewertung je Kandidatenpool
 };

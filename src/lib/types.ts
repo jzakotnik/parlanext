@@ -1,3 +1,11 @@
+export type KfwRelevanz = {
+  stufe: "direkt" | "indirekt" | "thematisch" | "keine";
+  themen: string[];
+  begruendung: string;
+  zitat: string | null;
+  bewertung: "ki" | "heuristik";
+};
+
 export type Hit = {
   id: string;
   dokumentnummer: string;
@@ -7,6 +15,8 @@ export type Hit = {
   tags: { id: string; label: string }[];
   pdf_url: string | null;
   passage: string;
+  passagen?: string[];
+  kfwRelevanz?: KfwRelevanz;
   relevanz: number; // 0..1
   demo?: boolean;
 };
@@ -35,7 +45,7 @@ export type CheckResponse = {
   limits: { anzeige: number; max: number };
 };
 
-export type Filter = { tags?: string[]; von?: string; bis?: string; typ?: string };
+export type Filter = { tags?: string[]; von?: string; bis?: string; typ?: string; kfwRelevanz?: boolean };
 
 export const SCHWELLE = 0.55;
 

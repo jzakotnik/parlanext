@@ -4,6 +4,8 @@ import { hasIndex } from "./env";
 import { DEMO_DOCS } from "./demo-data";
 import { loadStore, textPath } from "./store";
 import { tagRefs } from "./tags";
+import { kandidatenFilter, kfwSuchvarianten, mergeHit } from "./kfw-profile";
+import { bewerteKfw } from "./kfw";
 import { tokens } from "./tokens";
 import type { Filter, Hit } from "./types";
 
@@ -53,6 +55,7 @@ function demoSearch(query: string, f: Filter, limit: number): Hit[] {
 // -------------------------------------------------------------- Hybrid-Suche
 // Vektoren (Azure-Embeddings) + Stichwortsuche, per Reciprocal Rank Fusion – im Speicher, ohne Datenbank.
 export async function searchAntworten(query: string, f: Filter = {}, limit = 10): Promise<Hit[]> {
+  f = kandidatenFilter(f);
   const store = hasIndex() ? loadStore() : null;
   if (!store) return demoSearch(query, f, limit);
 
@@ -108,17 +111,41 @@ export async function searchAntworten(query: string, f: Filter = {}, limit = 10)
   for (const list of [rank(sim, -0.5), rank(kw, 0)]) list.forEach((i, r) => fused.set(i, (fused.get(i) ?? 0) + 1 / (60 + r)));
 
   const kwMax = idf.reduce((a, b) => a + b, 0) || 1;
-  const seen = new Set<string>();
+  const seen = new Map<string, Hit>();
   const hits: Hit[] = [];
   for (const [i] of [...fused].sort((a, b) => b[1] - a[1])) {
     const c = chunks[i];
-    if (seen.has(c.doc)) continue;
-    seen.add(c.doc);
+    const previous = seen.get(c.doc);
+    if (previous) {
+      if (previous.passagen!.length < 3 && !previous.passagen!.includes(c.content)) previous.passagen!.push(c.content);
+      continue;
+    }
+    if (hits.length >= limit) continue;
     const relevanz = qv ? Math.max(0, sim[i]) : Math.min(0.95, kw[i] / kwMax);
-    hits.push(toHit(c.doc, c.content, relevanz));
-    if (hits.length >= limit) break;
+    const hit = { ...toHit(c.doc, c.content, relevanz), passagen: [c.content] };
+    seen.set(c.doc, hit);
+    hits.push(hit);
   }
   return hits;
+}
+
+/** Breitere Suche und anschließende Relevanzbewertung für den Suchbrowser. */
+export async function searchMitKfw(query: string, f: Filter = {}, limit = 20): Promise<Hit[]> {
+  if (!f.kfwRelevanz) return searchAntworten(query, f, limit);
+  const queries = [...new Set([query, ...kfwSuchvarianten(query)].filter((q) => q.trim()))];
+  const pool = new Map<string, Hit>();
+  const scores = new Map<string, number>();
+  // Begrenzte Zahl von Aufrufen; keine KI-Bewertung je Variante.
+  for (const q of queries) {
+    const hits = await searchAntworten(q, f, Math.max(60, limit));
+    hits.forEach((h, rank) => {
+      const old = pool.get(h.id);
+      pool.set(h.id, old ? mergeHit(old, h) : h);
+      scores.set(h.id, (scores.get(h.id) ?? 0) + 1 / (60 + rank));
+    });
+  }
+  const hits = [...pool.values()].sort((a, b) => scores.get(b.id)! - scores.get(a.id)!);
+  return (await bewerteKfw(hits, query)).slice(0, limit);
 }
 
 function readText(id: string) {

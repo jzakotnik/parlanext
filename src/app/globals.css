@@ -162,3 +162,8 @@ mark { background: color-mix(in srgb, #ffd54a 55%, transparent); color: inherit;
 .pendingbar .btn { padding: 5px 12px; font-size: 13px; }
 .pb-track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: color-mix(in srgb, var(--brand) 15%, transparent); }
 .pb-track i { display: block; height: 100%; background: var(--brand); transition: width 1s linear; }
+.kfw-relevance { margin: 16px 0; padding: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.kfw-relevance p { margin: 10px 0; font-size: 14px; color: var(--ink-2); }
+.kfw-relevance summary, .additional-passages summary { cursor: pointer; font-size: 14px; color: var(--ink-2); }
+.additional-passages { margin: 12px 0; }
+.search-hint { color: var(--ink-2); font-size: 14px; }
