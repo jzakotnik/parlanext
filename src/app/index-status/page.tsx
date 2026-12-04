@@ -5,7 +5,7 @@ import { FOLDERS, INDEX_TYPEN, indexDir, pdfPath, readMetadata } from "@/lib/sto
 import { fmtDate } from "@/components/ui";
 import { loadTagDefs } from "@/lib/tags";
 
-export const metadata = { title: "Index-Status – Anfragen-Check" };
+export const metadata = { title: "Index-Status – Dein Anfrage-Buddy" };
 
 type Manifest = { dim: number; model: string; chunks: number; docs: string[]; endpointHost?: string; updated?: string };
 

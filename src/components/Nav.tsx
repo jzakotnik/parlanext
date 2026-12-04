@@ -15,7 +15,7 @@ export default function Nav() {
       <Link href="/" className="logo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icon-192.png" width={36} height={36} alt="" />
-        Anfragen-Check
+        Dein Anfrage-Buddy
       </Link>
       <nav aria-label="Hauptnavigation">
         {items.map((i) => (

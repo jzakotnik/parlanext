@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Anfragen-Check",
-    short_name: "Anfragen-Check",
+    name: "Dein Anfrage-Buddy",
+    short_name: "Dein Anfrage-Buddy",
     description: "Prüfen, ob eine parlamentarische Anfrage schon einmal von der Bundesregierung beantwortet wurde.",
     lang: "de",
     start_url: "/",
