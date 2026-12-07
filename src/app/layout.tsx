@@ -6,6 +6,11 @@ import { hasIndex } from "@/lib/env";
 export const metadata: Metadata = {
   title: "Dein Anfrage-Buddy – Parlamentarische Anfragen zur KfW Entwicklungsbank",
   description: "Prüfen, ob eine parlamentarische Anfrage bereits von der Bundesregierung beantwortet wurde.",
+  appleWebApp: {
+    capable: true,
+    title: "Dein Anfrage-Buddy",
+    statusBarStyle: "default",
+  },
   // Keine Indexierung, kein Folgen von Links, keine Archivkopien, Snippets oder Bildindexierung
   robots: {
     index: false,

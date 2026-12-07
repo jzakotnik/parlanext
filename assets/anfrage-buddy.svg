@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">Dein Anfrage-Buddy – Sprechblasen mit Häkchen</title>
+  <rect width="512" height="512" fill="#062254"/>
+  <path d="M254 118h98a44 44 0 0 1 44 44v83a39 39 0 0 1-30 38v31a7 7 0 0 1-12 5l-37-35h-63a44 44 0 0 1-44-44v-78a44 44 0 0 1 44-44Z" fill="#8db0ff"/>
+  <path d="M154 162h174a36 36 0 0 1 36 36v108a36 36 0 0 1-36 36H215l-57 43a8 8 0 0 1-13-6v-37q-35 0-35-36V198q0-36 44-36Z" fill="#fff"/>
+  <path d="m184 249 38 36 72-72" fill="none" stroke="#133270" stroke-width="27" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

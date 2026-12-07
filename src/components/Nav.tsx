@@ -14,7 +14,7 @@ export default function Nav() {
     <header className="nav">
       <Link href="/" className="logo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon-192.png" width={36} height={36} alt="" />
+        <img src="/icon-192.png?v=buddy-1" width={36} height={36} alt="" />
         Dein Anfrage-Buddy
       </Link>
       <nav aria-label="Hauptnavigation">
