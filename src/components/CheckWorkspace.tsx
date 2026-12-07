@@ -132,7 +132,7 @@ export default function CheckWorkspace() {
   return (
     <>
       <section className="hero">
-        <h1>Wurde diese Anfrage schon beantwortet?</h1>
+        <h1>Parlanext</h1>
       </section>
 
       <div className={`composer-row ${busy ? "live" : ""}`}>
