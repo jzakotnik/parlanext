@@ -255,6 +255,8 @@ Der Upload läuft über `POST /api/import-pdf` bzw. `POST /api/import-word` (`mu
 
 **Ergebnis lesen:** Der Status steht immer als Text und Symbol, nie nur als Farbe. Die Erklärung „Modus: KI-Bewertung“ oder „ohne KI“ steht im Rechercheprotokoll. Sehen Sie dort „ohne KI“ oder die Markierung „Heuristik“, obwohl `AZURE_CHAT_DEPLOYMENT` gesetzt ist, ist der Chat-Aufruf fehlgeschlagen (z. B. falscher Deployment-Name oder keine Quota).
 
+**E-Mail an Fachabteilungen:** Unter „Export“ öffnet „E-Mail-Entwurf erstellen“ das hinterlegte BMZ-Zulieferungstemplate mit allen Teilfragen und einer Liste gefundener Anfragen/Antworten einschließlich vollständiger Volltext- und PDF-Links. Übernommen werden je Teilfrage der Beleg und die über „Als Fundstelle übernehmen“ gewählten Treffer; ohne manuelle Auswahl zusätzlich alle Treffer ab der angezeigten Suchähnlichkeitsschwelle. Doppelte Dokumente erscheinen einmal mit Zuordnung zu den Teilfragen. Anzeigefilter ändern die Exportauswahl nicht. Der Entwurf enthält die sieben Bearbeitungshinweise und fünf Zulieferungsvorgaben; Anrede, Frist, optionale Federführung und Name bleiben bearbeitbare Platzhalter. „E-Mail-Text kopieren“ kopiert den bearbeiteten Text für die bestehende E-Mail. Der Entwurf wird lokal aus den Ergebnissen zusammengestellt.
+
 ### Filter & Sortierung
 
 In der Suche und unter den Fundstellen jeder geprüften Frage steht ein gemeinsamer Filterbereich:

@@ -124,6 +124,15 @@ mark { background: color-mix(in srgb, #ffd54a 55%, transparent); color: inherit;
 .log li { margin-bottom: 6px; }
 .stack { display: grid; gap: 16px; }
 
+.email-dialog { width: min(900px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: clamp(16px, 3vw, 24px); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); }
+.email-dialog[open] { display: flex; flex-direction: column; gap: 14px; }
+.email-dialog::backdrop { background: rgba(6, 22, 51, 0.6); }
+.email-dialog > .row { flex-wrap: wrap; }
+.email-dialog h2 { font-size: 24px; }
+.email-dialog p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.email-dialog textarea { width: 100%; height: min(52dvh, 540px); min-height: 180px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); color: var(--ink); font-size: 14px; line-height: 1.6; resize: vertical; }
+.email-copy-status { flex: 1 1 220px; font-size: 13px; color: var(--ink-2); }
+
 .skeleton { background: linear-gradient(90deg, var(--line), var(--surface-2), var(--line)); background-size: 200% 100%; animation: sh 1.4s infinite; border-radius: 12px; height: 90px; }
 @keyframes sh { to { background-position: -200% 0; } }
 .fade { animation: fade 0.35s ease both; }

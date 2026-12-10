@@ -8,6 +8,8 @@ import { KFW_LABEL } from "@/lib/kfw-profile";
 import ResultFilters from "./ResultFilters";
 import { filterErgebnisse, LEERE_FILTER, type ErgebnisFilter } from "@/lib/result-filters";
 import { MAX_QUERY_TEXT, DOCUMENT_MAX_BYTES, PDF_MAX_PAGES } from "@/lib/input-limits";
+import { erstelleEmailEntwurf } from "@/lib/email-draft";
+import EmailDraftDialog from "./EmailDraftDialog";
 
 export default function CheckWorkspace() {
   const [text, setText] = useState("");
@@ -23,6 +25,7 @@ export default function CheckWorkspace() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [picked, setPicked] = useState<Record<string, string[]>>({});
+  const [emailDraft, setEmailDraft] = useState<ReturnType<typeof erstelleEmailEntwurf> | null>(null);
   const [newQ, setNewQ] = useState("");
   // Änderungen an den Suchanfragen starten die Suche erst nach einer Wartezeit; jede weitere Änderung setzt den Zähler zurück
   const WARTEZEIT = 10;
@@ -311,10 +314,20 @@ export default function CheckWorkspace() {
               <h2 className="col-title" style={{ margin: 0 }}>Export</h2>
               <p style={{ color: "var(--ink-2)" }}>Recherchevermerk mit Status je Einzelfrage, Zitaten und gewählten Fundstellen.</p>
               <button className="btn primary" style={{ padding: "9px 16px", fontSize: 14 }} onClick={vermerk}>Vermerk herunterladen</button>
+              <p style={{ color: "var(--ink-2)" }}>
+                E-Mail nach deinem Template mit allen Teilfragen, Belegen und gewählten Fundstellen.
+                Ohne Auswahl je Teilfrage: Treffer ab {pct(data.schwelle)} Suchähnlichkeit.
+              </p>
+              <button type="button" className="btn" disabled={busy || !!pending}
+                onClick={() => setEmailDraft(erstelleEmailEntwurf(fragen, picked, window.location.origin, data.schwelle))}>
+                E-Mail-Entwurf erstellen
+              </button>
             </div>
           </aside>
         </div>
       )}
+      {emailDraft && <EmailDraftDialog initialText={emailDraft.text} anzahlFundstellen={emailDraft.anzahlFundstellen}
+        onClose={() => setEmailDraft(null)} />}
     </>
   );
 }
