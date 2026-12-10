@@ -7,11 +7,11 @@ import { HitCard, KfwToggle, StatusBadge, fmtDate, pct } from "./ui";
 import { KFW_LABEL } from "@/lib/kfw-profile";
 import ResultFilters from "./ResultFilters";
 import { filterErgebnisse, LEERE_FILTER, type ErgebnisFilter } from "@/lib/result-filters";
-import { MAX_QUERY_TEXT, PDF_MAX_BYTES, PDF_MAX_PAGES } from "@/lib/input-limits";
+import { MAX_QUERY_TEXT, DOCUMENT_MAX_BYTES, PDF_MAX_PAGES } from "@/lib/input-limits";
 
 export default function CheckWorkspace() {
   const [text, setText] = useState("");
-  const pdfInput = useRef<HTMLInputElement>(null);
+  const documentInput = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [importInfo, setImportInfo] = useState("");
   const [importError, setImportError] = useState("");
@@ -31,29 +31,34 @@ export default function CheckWorkspace() {
   const [log, setLog] = useState<LogLine[]>([]);
   const [resultFilter, setResultFilter] = useState<ErgebnisFilter>({ ...LEERE_FILTER });
 
-  async function importPdf(file: File) {
+  async function importDocument(file: File) {
     if (busy || importing) return;
     setImportInfo(""); setImportError("");
-    if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
-      setImportError("Bitte eine PDF-Datei auswählen."); return;
+    const isPdf = file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf";
+    const isWord = /\.(docx|doc)$/i.test(file.name) || [
+      "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ].includes(file.type);
+    if (!isPdf && !isWord) {
+      setImportError("Bitte eine PDF- oder Word-Datei (.pdf, .docx, .doc) auswählen."); return;
     }
-    if (file.size > PDF_MAX_BYTES) {
-      setImportError("Die PDF ist zu groß. Erlaubt ist höchstens 1 MB."); return;
+    if (file.size > DOCUMENT_MAX_BYTES) {
+      setImportError("Die Datei ist zu groß. Erlaubt ist höchstens 1 MB."); return;
     }
     setImporting(true);
     try {
       const body = new FormData();
       body.append("file", file);
-      const response = await fetch("/api/import-pdf", { method: "POST", body });
+      const response = await fetch(isPdf ? "/api/import-pdf" : "/api/import-word", { method: "POST", body });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.error ?? (response.status === 413
-        ? "Die PDF ist für den Upload zu groß. Bitte eine kleinere Datei auswählen."
-        : "Der PDF-Import ist fehlgeschlagen. Bitte erneut versuchen."));
-      if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("In dieser PDF wurde kein Text gefunden.");
+        ? "Die Datei ist für den Upload zu groß. Bitte eine kleinere Datei auswählen."
+        : "Der Datei-Import ist fehlgeschlagen. Bitte erneut versuchen."));
+      if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("In dieser Datei wurde kein Text gefunden.");
       setText((current) => current.trim() ? `${current.trimEnd()}\n\n${result.text}` : result.text);
-      setImportInfo(`${file.name}: Text aus ${result.pages} Seite${result.pages === 1 ? "" : "n"} eingefügt. Bitte vor dem Prüfen durchsehen.${result.emptyPages ? ` ${result.emptyPages} Seite(n) enthalten keinen auslesbaren Text; bei Scans ist eine Texterkennung (OCR) nötig.` : ""}`);
+      const source = isPdf ? ` aus ${result.pages} Seite${result.pages === 1 ? "" : "n"}` : " aus der Word-Datei";
+      setImportInfo(`${file.name}: Text${source} eingefügt. Bitte vor dem Prüfen durchsehen.${result.emptyPages ? ` ${result.emptyPages} Seite(n) enthalten keinen auslesbaren Text; bei Scans ist eine Texterkennung (OCR) nötig.` : ""}`);
     } catch (e) {
-      setImportError(e instanceof Error && e.name !== "TypeError" ? e.message : "Die PDF konnte nicht hochgeladen werden. Bitte die Verbindung prüfen und erneut versuchen.");
+      setImportError(e instanceof Error && e.name !== "TypeError" ? e.message : "Die Datei konnte nicht hochgeladen werden. Bitte die Verbindung prüfen und erneut versuchen.");
     } finally { setImporting(false); }
   }
 
@@ -165,23 +170,23 @@ export default function CheckWorkspace() {
 
       <div className={`composer-row ${busy ? "live" : ""}`}>
       <div className="card composer">
-        <div className="pdf-import">
-          <input ref={pdfInput} type="file" accept=".pdf,application/pdf" hidden disabled={busy || importing}
+        <div className="document-import">
+          <input ref={documentInput} type="file" accept=".pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden disabled={busy || importing}
             onChange={(e) => {
               const file = e.currentTarget.files?.[0];
               e.currentTarget.value = "";
-              if (file) void importPdf(file);
+              if (file) void importDocument(file);
             }} />
-          <button type="button" className="btn ghost" onClick={() => pdfInput.current?.click()} disabled={busy || importing}
-            aria-describedby="pdf-help">{importing ? "PDF wird eingelesen …" : "PDF hochladen"}</button>
-          <span id="pdf-help">Bis 1 MB · {PDF_MAX_PAGES} Seiten · Text wird unten ergänzt</span>
+          <button type="button" className="btn ghost" onClick={() => documentInput.current?.click()} disabled={busy || importing}
+            aria-describedby="document-help">{importing ? "Datei wird eingelesen …" : "PDF / Word hochladen"}</button>
+          <span id="document-help">PDF, DOCX, DOC · Bis 1 MB · PDF bis {PDF_MAX_PAGES} Seiten · Text wird unten ergänzt</span>
         </div>
-        <div className="import-status" role="status">{importing ? "Der Text wird aus der PDF ausgelesen …" : importInfo}</div>
+        <div className="import-status" role="status">{importing ? "Der Text wird aus der Datei ausgelesen …" : importInfo}</div>
         {importError && <div className="banner import-message" role="alert">{importError}</div>}
         <label className="sr" htmlFor="anfrage">Anfrage, Frage oder Stichworte</label>
         <textarea id="anfrage" value={text} onChange={(e) => setText(e.target.value)}
           aria-invalid={tooLong} aria-describedby={tooLong ? "anfrage-length" : undefined}
-          placeholder="Anfrage, einzelne Frage oder Stichworte einfügen – oder eine PDF hochladen …"
+          placeholder="Anfrage, einzelne Frage oder Stichworte einfügen – oder eine PDF- oder Word-Datei hochladen …"
           onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") run(); }} />
         {tooLong && <div id="anfrage-length" className="banner import-message" role="alert">
           Der Text enthält {text.length.toLocaleString("de-DE")} Zeichen. Bitte auf höchstens 12.000 Zeichen kürzen oder in mehrere Prüfungen aufteilen. Es wurde nichts abgeschnitten.

@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 export default {
-  serverExternalPackages: ["pg", "unpdf"],
+  serverExternalPackages: ["pg", "unpdf", "word-extractor"],
   // Auch für PDFs, API-Antworten und Icons: nicht indexieren, nicht archivieren
   async headers() {
     return [

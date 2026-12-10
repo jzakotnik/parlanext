@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { POST } from "../src/app/api/import-pdf/route";
 import { POST as check } from "../src/app/api/check/route";
-import { MAX_QUERY_TEXT, PDF_MAX_BYTES, PDF_MAX_PAGES } from "../src/lib/input-limits";
-import { extractPdfText, PdfImportError } from "../src/lib/pdf-import";
+import { MAX_QUERY_TEXT, DOCUMENT_MAX_BYTES, PDF_MAX_PAGES } from "../src/lib/input-limits";
+import { extractPdfText } from "../src/lib/pdf-import";
+import { DocumentImportError } from "../src/lib/document-upload";
 import { makePdf } from "./helpers/pdf";
 
 function upload(bytes: Uint8Array<ArrayBuffer>, name = "fragen.pdf", type = "application/pdf") {
@@ -48,8 +49,8 @@ test("Falsche Dateiinhalte und beschädigte PDFs werden abgewiesen", async () =>
 
 test("Seiten- und Dateigrößenlimits gelten auch serverseitig", async () => {
   await assert.rejects(extractPdfText(makePdf(Array(PDF_MAX_PAGES + 1).fill("Frage?"))),
-    (e: unknown) => e instanceof PdfImportError && e.status === 413);
-  const response = await POST(upload(new Uint8Array(PDF_MAX_BYTES + 1)));
+    (e: unknown) => e instanceof DocumentImportError && e.status === 413);
+  const response = await POST(upload(new Uint8Array(DOCUMENT_MAX_BYTES + 1)));
   assert.equal(response.status, 413);
 });
 
@@ -75,7 +76,7 @@ test("Fehlende, mehrfache und fehlerhafte Uploadfelder werden abgewiesen", async
 
 test("Uploadlimit greift auch bei gestreamten Requests ohne Content-Length", async () => {
   const body = new ReadableStream({
-    start(controller) { controller.enqueue(new Uint8Array(PDF_MAX_BYTES + 16 * 1024 + 1)); controller.close(); },
+    start(controller) { controller.enqueue(new Uint8Array(DOCUMENT_MAX_BYTES + 16 * 1024 + 1)); controller.close(); },
   });
   const request = new Request("http://localhost/api/import-pdf", {
     method: "POST", body, duplex: "half", headers: { "Content-Type": "multipart/form-data; boundary=test" },
