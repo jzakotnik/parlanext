@@ -119,7 +119,7 @@ export default function CheckWorkspace() {
     const f = fragen[i];
     setBusy(true); setErr(null);
     try {
-      const res = await call({ fragen: [{ text: f.text, entitaeten: f.entitaeten, varianten }], filter });
+      const res = await call({ fragen: [{ text: f.text, entitaeten: f.entitaeten, varianten }], filter, anzahlTeilfragen: fragen.length });
       setFragen((cur) => cur.map((x, j) => (j === i ? { ...res.fragen[0], id: x.id } : x)));
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); setLog([]); }
   }
@@ -127,6 +127,7 @@ export default function CheckWorkspace() {
   const f = fragen[sel];
   const SCHRITT = data?.limits?.anzeige ?? 20;
   const varianten = f ? (pending && pending.i === sel ? pending.v : f.varianten) : [];
+  const variantenVoll = fragen.length > 5 && varianten.length >= 2;
   const terms = useMemo(() => (f ? tokens(f.text + " " + f.varianten.join(" ")) : []), [f]);
   const nearest = f && f.status === "nichts" ? f.treffer[0] : undefined;
   const visible = useMemo(() => filterErgebnisse(f?.treffer ?? [], resultFilter), [f, resultFilter]);
@@ -229,15 +230,17 @@ export default function CheckWorkspace() {
               {f.entitaeten.length > 0 && <div className="row sect">{f.entitaeten.map((e) => <span key={e} className="tag ent">{e}</span>)}</div>}
 
               <div className="sect">
-                <h3 style={{ fontSize: 15, marginBottom: 8 }}>Suchanfragen <span className="tag">bearbeitbar</span></h3>
+                <h3 style={{ fontSize: 15, marginBottom: 8 }}>Suchanfragen <span className="tag">bearbeitbar</span>
+                  {fragen.length > 5 && <span className="tag">max. 2 je Teilfrage</span>}
+                </h3>
                 <div className="row">
                   {varianten.map((v) => (
                     <span key={v} className="chip">{v}
                       <button aria-label={`Suchanfrage „${v}“ entfernen`} onClick={() => aendern(sel, varianten.filter((x) => x !== v))}>×</button>
                     </span>
                   ))}
-                  <form className="addq" onSubmit={(e) => { e.preventDefault(); if (newQ.trim()) { aendern(sel, [...varianten, newQ.trim()]); setNewQ(""); } }}>
-                    <input aria-label="Suchanfrage hinzufügen" placeholder="+ Suchanfrage" value={newQ} onChange={(e) => setNewQ(e.target.value)} />
+                  <form className="addq" onSubmit={(e) => { e.preventDefault(); if (newQ.trim() && !variantenVoll) { aendern(sel, [...varianten, newQ.trim()]); setNewQ(""); } }}>
+                    <input aria-label="Suchanfrage hinzufügen" placeholder={variantenVoll ? "Zum Ersetzen erst eine entfernen" : "+ Suchanfrage"} disabled={variantenVoll} value={newQ} onChange={(e) => setNewQ(e.target.value)} />
                   </form>
                 </div>
                 {pending && pending.i === sel && (

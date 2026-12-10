@@ -46,26 +46,28 @@ const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
 /** Schritt 1: Anfrage in Einzelfragen + Entitäten + Suchvarianten zerlegen. */
 export async function zerlege(text: string, emit: Emit = noop): Promise<FrageInput[]> {
-  if (hasChat()) emit("Zerlege die Anfrage in Einzelfragen und erzeuge je Frage 10 Suchvarianten (GPT) …");
+  if (hasChat()) emit("Zerlege die Anfrage in Einzelfragen und erzeuge Suchvarianten (bis 5 Teilfragen: je 10, ab 6: je 2) …");
   else emit("Kein Chat-Modell konfiguriert (AZURE_CHAT_DEPLOYMENT) – einfache Zerlegung ohne KI", "warn");
   const ai = await chatJSON<unknown>(
     `Du bist Rechercheassistent für parlamentarische Anfragen an die Bundesregierung. Fachgebiet: Entwicklungszusammenarbeit (EZ), internationale Zusammenarbeit, Entwicklungsfinanzierung, KfW Entwicklungsbank, Entwicklungshilfe und verwandte Themen (BMZ, Auswärtiges Amt, Haushalt/Einzelplan 23, multilaterale Organisationen, Klimafinanzierung, humanitäre Hilfe, Wiederaufbau).
 Zerlege den Text in Einzelfragen. Antworte NUR als JSON: {"fragen":[{"text":string,"entitaeten":string[],"varianten":string[]}]}.
 "entitaeten": Länder, Regionen, Programme, Institutionen, Zeiträume, Beträge.
-"varianten": genau 10 verschiedene deutsche Suchanfragen für diese Einzelfrage, damit auch anders formulierte frühere Antworten gefunden werden. Mische:
+"varianten": Zähle zuerst ALLE erkannten Einzelfragen. Bei höchstens 5 Einzelfragen erzeuge genau 10 verschiedene deutsche Suchanfragen JE Einzelfrage; bei mehr als 5 Einzelfragen erzeuge genau 2 JE Einzelfrage. Gib weiterhin ALLE Einzelfragen aus.
+Damit auch anders formulierte frühere Antworten gefunden werden, mische:
 - wörtliche und umformulierte Fassungen der Frage,
 - Fachbegriffe und Synonyme der Domäne, z. B. Finanzielle Zusammenarbeit (FZ), Technische Zusammenarbeit (TZ), Official Development Assistance (ODA), Entwicklungsbank, KfW Entwicklungsbank, DEG, GIZ, Zusagen/Neuzusagen/Auszahlungen/Mittelabfluss, Verpflichtungsermächtigungen, Partnerländer, Vorhaben/Projekte/Programme, Wirksamkeit/Evaluierung, Klimafinanzierung, Kofinanzierung, Zuschüsse/Darlehen/Förderkredite,
 - Abkürzungen ausgeschrieben und umgekehrt (BMZ = Bundesministerium für wirtschaftliche Zusammenarbeit und Entwicklung),
 - kurze Stichwortanfragen (3 bis 6 Wörter) mit Land/Programm/Zeitraum und Schlagwörter, wie sie in Bundestagsdrucksachen vorkommen (Deskriptoren),
 - allgemeinere und speziellere Fassungen (Oberbegriff und Detail).
-Mindestens drei Varianten ohne Institutionsnamen: bewahre Land, Zeitraum und Thema, suche nach Instrumenten und Rahmenbedingungen. Institutionen wie GIZ, DEG, multilaterale Banken und KfW sind keine austauschbaren Synonyme.
+Bei 10 Varianten: mindestens drei ohne Institutionsnamen. Bei 2 Varianten: eine präzise, fragebezogene Suchanfrage und eine umformulierte ohne Institutionsnamen. Bewahre jeweils Land, Zeitraum und Thema, suche nach Instrumenten und Rahmenbedingungen. Institutionen wie GIZ, DEG, multilaterale Banken und KfW sind keine austauschbaren Synonyme.
 Gib keine Variante mehrfach aus und erfinde keine Fakten, Zahlen oder Namen, die nicht im Text vorkommen.
 Ist der Text nur ein Stichwort oder eine einzelne Frage, gib genau eine Einzelfrage zurück.`,
     text,
   ).catch((e) => { emit(`GPT-Aufruf fehlgeschlagen: ${fehlerText(e)}`, "warn"); return null; });
   const parsed = Decomp.safeParse(ai);
   if (parsed.success && parsed.data.fragen.length) {
-    const fr = parsed.data.fragen;
+    const maxVarianten = parsed.data.fragen.length > 5 ? 2 : 10;
+    const fr = parsed.data.fragen.map((f) => ({ ...f, varianten: f.varianten.slice(0, maxVarianten) }));
     emit(`${fr.length} Einzelfrage${fr.length === 1 ? "" : "n"} erkannt`, "ok");
     fr.forEach((f, i) => emit(`Frage ${i + 1}: „${kurz(f.text)}“ – ${f.varianten.length} Suchvarianten${f.entitaeten.length ? `, Entitäten: ${f.entitaeten.slice(0, 4).join(", ")}` : ""}`));
     return fr;
@@ -148,11 +150,14 @@ async function urteile(frage: string, treffer: Hit[], emit: Emit, n: number): Pr
 }
 
 /** Schritt 2–4: suchen, bewerten, Beleg verifizieren; bei offenen Aspekten eine Nachsuche. */
-export async function pruefeFrage(f: FrageInput, idx: number, filter: Filter, emit: Emit = noop): Promise<FrageResult> {
+export async function pruefeFrage(f: FrageInput, idx: number, filter: Filter, emit: Emit = noop, kompakt = false): Promise<FrageResult> {
   const n = idx + 1;
-  const queries = [...new Set([f.text, ...(f.varianten ?? []).slice(0, 10),
+  const candidates = [...new Set([...(kompakt ? [] : [f.text]), ...(f.varianten ?? []).slice(0, 10),
+    ...(kompakt ? [f.text] : []),
     ...(filter.kfwRelevanz ? kfwSuchvarianten(f.text) : []),
   ].map((q) => q.trim()).filter(Boolean))];
+  // Bei langen Anfragen gilt die Grenze auch für automatisch ergänzte Suchanfragen.
+  const queries = kompakt ? candidates.filter((q, i) => candidates.findIndex((other) => norm(other) === norm(q)) === i).slice(0, 2) : candidates;
   const protokoll: FrageResult["protokoll"] = [];
   const byId = new Map<string, Hit>();
   const score = new Map<string, number>();
@@ -196,7 +201,7 @@ export async function pruefeFrage(f: FrageInput, idx: number, filter: Filter, em
 
   // Nachsuche: Die KI nennt offene Aspekte und passende Suchanfragen; einmal suchen, dann neu bewerten.
   const folge = [...new Set(u.folgesuchen.map((q) => q.trim().slice(0, 180)).filter(Boolean))]
-    .filter((q) => !queries.some((x) => x.toLowerCase() === q.toLowerCase())).slice(0, MAX_FOLGE);
+    .filter((q) => !queries.some((x) => x.toLowerCase() === q.toLowerCase())).slice(0, kompakt ? Math.max(0, 2 - queries.length) : MAX_FOLGE);
   if (u.status !== "beantwortet" && u.bewertung === "ki" && folge.length) {
     emit(`Frage ${n}: offene Aspekte${u.offen.length ? ` (${u.offen.slice(0, 3).map((o) => kurz(o, 50)).join("; ")})` : ""} – Nachsuche mit ${folge.length} Anfrage${folge.length === 1 ? "" : "n"} …`);
     const vorher = byId.size;
@@ -231,17 +236,21 @@ export async function pruefeFrage(f: FrageInput, idx: number, filter: Filter, em
 
   emit(`Frage ${n}: ${u.status === "beantwortet" ? "beantwortet" : u.status === "teilweise" ? "teilweise beantwortet" : "nichts Belegbares gefunden"}`, u.status === "nichts" ? "info" : "ok");
   return {
-    id: `f${idx + 1}`, text: f.text, entitaeten: f.entitaeten ?? [], varianten: queries.slice(f.text ? 1 : 0),
+    id: `f${idx + 1}`, text: f.text, entitaeten: f.entitaeten ?? [], varianten: kompakt ? queries : queries.slice(f.text ? 1 : 0),
     status: u.status, begruendung: u.begruendung, beleg: u.beleg, treffer, protokoll, bewertung: u.bewertung,
     ...(u.status !== "beantwortet" && u.offen.length ? { offen: u.offen.slice(0, 5) } : {}),
   };
 }
 
-export async function pruefe(input: { text?: string; fragen?: FrageInput[]; filter?: Filter }, emit: Emit = noop): Promise<CheckResponse> {
+export async function pruefe(input: { text?: string; fragen?: FrageInput[]; filter?: Filter; anzahlTeilfragen?: number }, emit: Emit = noop): Promise<CheckResponse> {
   const fragen = input.fragen?.length ? input.fragen : await zerlege(input.text ?? "", emit);
+  // Einzelne bearbeitete Fragen behalten den Kontext der ursprünglichen Anfrage.
+  const anzahl = Math.max(fragen.length, Number.isInteger(input.anzahlTeilfragen) ? input.anzahlTeilfragen! : 0);
+  const kompakt = anzahl > 5;
   if (input.fragen?.length) emit(`Suche neu mit ${input.fragen[0].varianten?.length ?? 0} Varianten …`);
+  if (kompakt) emit(`${anzahl} Teilfragen: höchstens 2 Suchanfragen je Teilfrage.`, "info");
   const liste = fragen.slice(0, 12);
-  const results = await mapLimit(liste, 2, (f) => pruefeFrage(f, liste.indexOf(f), input.filter ?? {}, emit));
+  const results = await mapLimit(liste, 2, (f) => pruefeFrage(f, liste.indexOf(f), input.filter ?? {}, emit, kompakt));
   emit("Fertig", "ok");
   return { fragen: results, modus: { ki: hasChat(), datenbank: hasIndex() }, schwelle: SCHWELLE, limits: { anzeige: limits.anzeige, max: limits.maxTreffer } };
 }

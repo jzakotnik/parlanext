@@ -285,13 +285,13 @@ Zusätzlicher Aufwand: standardmäßig bis zu vier Chat-Aufrufe in Fünfer-Batch
 **Qualität prüfen:** `npm test` prüft u. a. ungetaggte Haushaltstreffer, Fehlzuordnungen anderer Entwicklungsbanken, Filtererhalt und erfundene Zitate mit lokalen Testdaten, ohne Azure-Aufrufe. Für eine fachliche Abnahme zusätzlich echte Drucksachen mit und ohne explizite KfW-Nennung bewerten und die gefundenen relevanten Treffer sowie Fehlalarme mit dem ausgeschalteten Modus vergleichen.
 
 ![Fundstellen mit Tags, Relevanz und hervorgehobenen Suchbegriffen, daneben das Rechercheprotokoll](assets/screenshot3.png)
-*Fundstellen mit Tags („KfW-Bezug“, „BMZ-Bezug“, „Entwicklungszusammenarbeit“), Relevanz in Prozent und hervorgehobenen Suchbegriffen. Rechts das Rechercheprotokoll mit allen zehn Suchvarianten und deren Trefferzahl.*
+*Fundstellen mit Tags („KfW-Bezug“, „BMZ-Bezug“, „Entwicklungszusammenarbeit“), Relevanz in Prozent und hervorgehobenen Suchbegriffen. Rechts das Rechercheprotokoll mit den Suchanfragen und deren Trefferzahl.*
 
 ---
 
 ## So funktioniert es
 
-1. **Zerlegen:** GPT zerlegt die Anfrage in Einzelfragen, Entitäten (Länder, Programme, Institutionen, Zeiträume) und **zehn** deutsche Suchvarianten (Fachbegriffe der Entwicklungszusammenarbeit, Synonyme, Abkürzungen, Stichwort- und Oberbegriffsfassungen).
+1. **Zerlegen:** GPT zerlegt die Anfrage in Einzelfragen, Entitäten (Länder, Programme, Institutionen, Zeiträume) und deutsche Suchvarianten (Fachbegriffe der Entwicklungszusammenarbeit, Synonyme, Abkürzungen, Stichwort- und Oberbegriffsfassungen). Bei **bis zu fünf Teilfragen** werden je **zehn Varianten** erzeugt, bei **mehr als fünf** nur **zwei**. Im zweiten Fall führt die App insgesamt höchstens zwei Suchanfragen je Teilfrage aus, einschließlich automatischer Ergänzungen und Nachsuchen. Die Grenze bleibt beim Bearbeiten einzelner Teilfragen erhalten; zum Ersetzen einer Suchanfrage zuerst eine bestehende entfernen.
 2. **Suchen:** Jede Variante läuft als **Hybridsuche**: Vektorähnlichkeit (Azure-Embeddings) plus Stichwortsuche, zusammengeführt per Reciprocal Rank Fusion, mit den Filtern (KfW, BMZ, Datum, Vorgangstyp). Der Index liegt im Speicher, die Suche braucht keine Datenbank.
 3. **Bewerten:** GPT bewertet die besten Treffer pro Einzelfrage.
 4. **Belegen:** Ein Urteil gilt nur, wenn das genannte **Zitat wörtlich im Dokument steht**. Lässt es sich nicht verifizieren, wird kein Urteil ausgegeben.
