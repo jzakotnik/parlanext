@@ -58,6 +58,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .composer textarea { width: 100%; min-height: 140px; border: 0; background: transparent; resize: vertical; padding: 16px 18px; font-size: 16px; line-height: 1.55; }
 .composer textarea:focus-visible { outline: none; }
 .composer .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 10px 10px; border-top: 1px dashed var(--line); }
+.pdf-import { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; }
+.pdf-import > span, .import-status { font-size: 13px; color: var(--ink-2); }
+.import-status:not(:empty) { padding: 0 10px 8px; overflow-wrap: anywhere; }
+.import-message { margin: 0 10px 8px; }
 .spacer { flex: 1; }
 
 .btn { border: 1px solid var(--line); background: var(--surface); padding: 9px 16px; border-radius: 12px; cursor: pointer; font-weight: 500; font-size: 14px; display: inline-flex; gap: 8px; align-items: center; text-decoration: none; }

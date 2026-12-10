@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { pruefe } from "@/lib/check";
 import { kurz, logUsage } from "@/lib/usage";
+import { MAX_QUERY_TEXT } from "@/lib/input-limits";
 
 export const maxDuration = 120;
 
@@ -12,7 +13,11 @@ export async function POST(req: Request) {
   let body: any;
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Ungültige Anfrage" }, { status: 400 }); }
   if (!body.text && !body.fragen) return NextResponse.json({ error: "Kein Text" }, { status: 400 });
-  const input = { ...body, text: String(body.text ?? "").slice(0, 12000) };
+  const text = String(body.text ?? "");
+  if (text.length > MAX_QUERY_TEXT) {
+    return NextResponse.json({ error: "Bitte den Fragetext auf höchstens 12.000 Zeichen kürzen oder in mehrere Prüfungen aufteilen." }, { status: 400 });
+  }
+  const input = { ...body, text };
   const t0 = Date.now();
   const neusuche = !body.text && Array.isArray(body.fragen);
   logUsage(neusuche ? "check_neusuche" : "check_start", neusuche

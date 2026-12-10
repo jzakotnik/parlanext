@@ -235,7 +235,7 @@ npm run build && npm start   # Produktionsbetrieb
 
 | Seite | Zweck |
 |---|---|
-| `/` – **Anfragen-Check** | Anfrage oder Stichworte einfügen → **Prüfen**. Links die Einzelfragen mit Status, in der Mitte Suchanfragen (bearbeitbar), Urteil mit Zitat und Fundstellen, rechts Rechercheprotokoll und Export |
+| `/` – **Anfragen-Check** | Anfrage oder Stichworte einfügen oder **PDF hochladen** → **Prüfen**. Links die Einzelfragen mit Status, in der Mitte Suchanfragen (bearbeitbar), Urteil mit Zitat und Fundstellen, rechts Rechercheprotokoll und Export |
 | `/stoebern` – **Antworten durchsuchen** | Freie Suche mit Filtern für Vorgangstyp und Zeitraum; die Treffer tragen ihre Tags |
 | `/antwort/<id>` | Volltext einer Antwort, Link zur PDF und zum Original beim Bundestag |
 | `/index-status` – **Index** | Modell, Dimension, Azure-Host, Chunks, Abgleich mit `metadaten.jsonl` |
@@ -244,6 +244,10 @@ npm run build && npm start   # Produktionsbetrieb
 *Antworten durchsuchen: Suche über alle indexierten Antworten, filterbar nach Vorgangstyp und Zeitraum, mit Volltext und PDF-Link je Treffer.*
 
 **Live-Ablauf:** Während einer Prüfung zeigt die App neben dem Eingabefeld, was gerade passiert (Anfrage zerlegen, Suchvarianten erzeugen, Index durchsuchen, Treffer bewerten, Zitat verifizieren), samt Zeitstempeln und Warnungen, etwa wenn ein GPT-Aufruf scheitert. Nach der Prüfung verschwindet das Fenster; das bleibende Protokoll steht rechts im Ergebnis. Es zeigt Schritte der App, nicht die internen Gedanken des Modells.
+
+**Fragen aus einer PDF:** Über „PDF hochladen“ eine Datei mit höchstens 1 MB und 100 Seiten auswählen. Der ausgelesene Text wird an vorhandenen Fragetext angehängt und kann vor „Prüfen“ bearbeitet werden. Die PDF wird nur zum Auslesen verarbeitet, nicht als Datei gespeichert oder in den Suchindex aufgenommen. Passwortgeschützte oder beschädigte Dateien werden mit einem Hinweis abgewiesen. Reine Bildscans benötigen vorher eine Texterkennung (OCR); bei Seiten ohne auslesbaren Text erscheint ein Hinweis. Pro Prüfung sind höchstens 12.000 Zeichen möglich. Längere Texte bleiben vollständig im Eingabefeld und müssen gekürzt oder aufgeteilt werden.
+
+Der PDF-Upload läuft über `POST /api/import-pdf` (`multipart/form-data`, Feld `file`). Die Dateigrenze von 1.000.000 Bytes lässt beim derzeitigen Nginx-Limit von 1 MiB Platz für Multipart-Header. Für größere Uploads müssen sowohl `PDF_MAX_BYTES` in `src/lib/input-limits.ts` und die zugehörigen Hinweistexte als auch `client_max_body_size` im Reverse-Proxy angepasst werden.
 
 **Wie viele Treffer:** Der Anfragen-Check sammelt je Einzelfrage bis zu 50 Fundstellen (zusammengeführt aus allen Suchvarianten) und zeigt zuerst die besten 20, danach lassen sich weitere in 20er-Schritten oder alle auf einmal einblenden. GPT bewertet davon die besten 6. „Antworten durchsuchen“ lädt den Kandidatenpool bis zum eingestellten `SUCHE_MAX` (Standard 100) einmal und zeigt zunächst 20 passende Treffer. „Weitere anzeigen“ blendet die nächsten 20 ein. Alle Grenzen sind per Umgebungsvariable einstellbar (Tabelle unter Einrichtung).
 

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CheckResponse, Filter, FrageResult } from "@/lib/types";
 import { tokens } from "@/lib/tokens";
 import LiveLog, { type LogLine } from "./LiveLog";
@@ -7,9 +7,15 @@ import { HitCard, KfwToggle, StatusBadge, fmtDate, pct } from "./ui";
 import { KFW_LABEL } from "@/lib/kfw-profile";
 import ResultFilters from "./ResultFilters";
 import { filterErgebnisse, LEERE_FILTER, type ErgebnisFilter } from "@/lib/result-filters";
+import { MAX_QUERY_TEXT, PDF_MAX_BYTES, PDF_MAX_PAGES } from "@/lib/input-limits";
 
 export default function CheckWorkspace() {
   const [text, setText] = useState("");
+  const pdfInput = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  const [importInfo, setImportInfo] = useState("");
+  const [importError, setImportError] = useState("");
+  const tooLong = text.length > MAX_QUERY_TEXT;
   const [filter, setFilter] = useState<Filter>({ kfwRelevanz: true });
   const [data, setData] = useState<CheckResponse | null>(null);
   const [fragen, setFragen] = useState<FrageResult[]>([]);
@@ -24,6 +30,32 @@ export default function CheckWorkspace() {
   const [pending, setPending] = useState<{ i: number; v: string[]; left: number } | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
   const [resultFilter, setResultFilter] = useState<ErgebnisFilter>({ ...LEERE_FILTER });
+
+  async function importPdf(file: File) {
+    if (busy || importing) return;
+    setImportInfo(""); setImportError("");
+    if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
+      setImportError("Bitte eine PDF-Datei auswählen."); return;
+    }
+    if (file.size > PDF_MAX_BYTES) {
+      setImportError("Die PDF ist zu groß. Erlaubt ist höchstens 1 MB."); return;
+    }
+    setImporting(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const response = await fetch("/api/import-pdf", { method: "POST", body });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error ?? (response.status === 413
+        ? "Die PDF ist für den Upload zu groß. Bitte eine kleinere Datei auswählen."
+        : "Der PDF-Import ist fehlgeschlagen. Bitte erneut versuchen."));
+      if (typeof result?.text !== "string" || !result.text.trim()) throw new Error("In dieser PDF wurde kein Text gefunden.");
+      setText((current) => current.trim() ? `${current.trimEnd()}\n\n${result.text}` : result.text);
+      setImportInfo(`${file.name}: Text aus ${result.pages} Seite${result.pages === 1 ? "" : "n"} eingefügt. Bitte vor dem Prüfen durchsehen.${result.emptyPages ? ` ${result.emptyPages} Seite(n) enthalten keinen auslesbaren Text; bei Scans ist eine Texterkennung (OCR) nötig.` : ""}`);
+    } catch (e) {
+      setImportError(e instanceof Error && e.name !== "TypeError" ? e.message : "Die PDF konnte nicht hochgeladen werden. Bitte die Verbindung prüfen und erneut versuchen.");
+    } finally { setImporting(false); }
+  }
 
   /** Ruft die Prüfung als Stream ab: Fortschrittszeilen laufen live ins Log, am Ende kommt das Ergebnis. */
   async function call(body: unknown): Promise<CheckResponse> {
@@ -54,7 +86,7 @@ export default function CheckWorkspace() {
   }
 
   async function run() {
-    if (!text.trim()) return;
+    if (busy || importing || tooLong || !text.trim()) return;
     setPending(null); setShown({});
     setBusy(true); setErr(null); setPicked({});
     try {
@@ -66,7 +98,7 @@ export default function CheckWorkspace() {
   useEffect(() => {
     if (!pending) return;
     if (pending.left <= 0) {
-      if (busy) return; // läuft schon eine Suche: danach starten
+      if (busy || importing) return; // läuft schon eine Suche oder ein Import: danach starten
       const { i, v } = pending;
       setPending(null);
       rerun(i, v);
@@ -74,7 +106,7 @@ export default function CheckWorkspace() {
     }
     const t = setTimeout(() => setPending((p) => (p ? { ...p, left: p.left - 1 } : p)), 1000);
     return () => clearTimeout(t);
-  }, [pending, busy]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pending, busy, importing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const aendern = (i: number, v: string[]) => setPending({ i, v, left: WARTEZEIT });
 
@@ -133,15 +165,32 @@ export default function CheckWorkspace() {
 
       <div className={`composer-row ${busy ? "live" : ""}`}>
       <div className="card composer">
+        <div className="pdf-import">
+          <input ref={pdfInput} type="file" accept=".pdf,application/pdf" hidden disabled={busy || importing}
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (file) void importPdf(file);
+            }} />
+          <button type="button" className="btn ghost" onClick={() => pdfInput.current?.click()} disabled={busy || importing}
+            aria-describedby="pdf-help">{importing ? "PDF wird eingelesen …" : "PDF hochladen"}</button>
+          <span id="pdf-help">Bis 1 MB · {PDF_MAX_PAGES} Seiten · Text wird unten ergänzt</span>
+        </div>
+        <div className="import-status" role="status">{importing ? "Der Text wird aus der PDF ausgelesen …" : importInfo}</div>
+        {importError && <div className="banner import-message" role="alert">{importError}</div>}
         <label className="sr" htmlFor="anfrage">Anfrage, Frage oder Stichworte</label>
         <textarea id="anfrage" value={text} onChange={(e) => setText(e.target.value)}
-          placeholder="Anfrage, einzelne Frage oder Stichworte einfügen …"
+          aria-invalid={tooLong} aria-describedby={tooLong ? "anfrage-length" : undefined}
+          placeholder="Anfrage, einzelne Frage oder Stichworte einfügen – oder eine PDF hochladen …"
           onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") run(); }} />
+        {tooLong && <div id="anfrage-length" className="banner import-message" role="alert">
+          Der Text enthält {text.length.toLocaleString("de-DE")} Zeichen. Bitte auf höchstens 12.000 Zeichen kürzen oder in mehrere Prüfungen aufteilen. Es wurde nichts abgeschnitten.
+        </div>}
         <div className="bar">
           <KfwToggle value={!!filter.kfwRelevanz} onChange={(kfwRelevanz) => setFilter({ ...filter, kfwRelevanz })} disabled={busy} />
           <label className="toggle">ab <input type="date" className="input" style={{ padding: "2px 8px" }} value={filter.von ?? ""} onChange={(e) => setFilter({ ...filter, von: e.target.value || undefined })} /></label>
           <span className="spacer" />
-          <button className="btn primary" onClick={run} disabled={busy || !text.trim()}>{busy ? "Prüfe …" : "Prüfen"} <span aria-hidden>→</span></button>
+          <button className="btn primary" onClick={run} disabled={busy || importing || tooLong || !text.trim()}>{busy ? "Prüfe …" : "Prüfen"} <span aria-hidden>→</span></button>
         </div>
       </div>
       {busy && <LiveLog lines={log} busy={busy} />}
