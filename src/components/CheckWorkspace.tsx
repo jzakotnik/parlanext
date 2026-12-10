@@ -8,10 +8,6 @@ import { KFW_LABEL } from "@/lib/kfw-profile";
 import ResultFilters from "./ResultFilters";
 import { filterErgebnisse, LEERE_FILTER, type ErgebnisFilter } from "@/lib/result-filters";
 
-const BEISPIEL = `1. Wie hoch waren die Neuzusagen der KfW Entwicklungsbank für erneuerbare Energien in Subsahara-Afrika in den Jahren 2020 bis 2024?
-2. Welche Länder erhielten die höchsten Zusagen?
-3. Wie bewertet die Bundesregierung die Wirksamkeit von Wasserversorgungsvorhaben im Sahel?`;
-
 export default function CheckWorkspace() {
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<Filter>({ kfwRelevanz: true });
@@ -145,7 +141,6 @@ export default function CheckWorkspace() {
           <KfwToggle value={!!filter.kfwRelevanz} onChange={(kfwRelevanz) => setFilter({ ...filter, kfwRelevanz })} disabled={busy} />
           <label className="toggle">ab <input type="date" className="input" style={{ padding: "2px 8px" }} value={filter.von ?? ""} onChange={(e) => setFilter({ ...filter, von: e.target.value || undefined })} /></label>
           <span className="spacer" />
-          <button className="btn ghost" onClick={() => setText(BEISPIEL)}>Beispiel einfügen</button>
           <button className="btn primary" onClick={run} disabled={busy || !text.trim()}>{busy ? "Prüfe …" : "Prüfen"} <span aria-hidden>→</span></button>
         </div>
       </div>
