@@ -1,3 +1,5 @@
+import type { Institution } from "./institutions";
+
 export type KfwRelevanz = {
   stufe: "direkt" | "indirekt" | "thematisch" | "keine";
   themen: string[];
@@ -19,6 +21,7 @@ export type Hit = {
   kfwRelevanz?: KfwRelevanz;
   relevanz: number; // 0..1
   demo?: boolean;
+  institutionen?: Institution[];
 };
 
 export type Status = "beantwortet" | "teilweise" | "nichts";
@@ -45,7 +48,7 @@ export type CheckResponse = {
   limits: { anzeige: number; max: number };
 };
 
-export type Filter = { tags?: string[]; von?: string; bis?: string; typ?: string; kfwRelevanz?: boolean };
+export type Filter = { tags?: string[]; von?: string; bis?: string; typ?: string; kfwRelevanz?: boolean; institutionen?: Institution[] };
 
 export const SCHWELLE = 0.55;
 

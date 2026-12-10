@@ -14,7 +14,7 @@ import OpenAI from "openai";
 import { extractText, getDocumentProxy } from "unpdf";
 import { chunkAntwort } from "../src/lib/chunker";
 import { tagsFor } from "../src/lib/tags";
-import { FOLDERS, INDEX_TYPEN, indexDir, pdfPath, readMetadata, safeId, textPath } from "../src/lib/store";
+import { FOLDERS, INDEX_TYPEN, indexDir, pdfPath, readMetadata, safeId, textPath, writeInstitutionIndex } from "../src/lib/store";
 import { env } from "../src/lib/env";
 
 const limit = Number(process.argv[process.argv.indexOf("--limit") + 1]) || Infinity;
@@ -182,6 +182,7 @@ async function main() {
     if (n % 25 === 0) console.log(`${n} PDFs verarbeitet (${skipped} übersprungen)`);
   }
   await flush();
+  if (fs.existsSync(manifestFile)) writeInstitutionIndex();
   console.log(`Fertig: ${n} neu, ${skipped} übersprungen, ${manifest.chunks} Chunks im Index.`);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

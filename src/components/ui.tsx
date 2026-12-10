@@ -1,5 +1,6 @@
 import type { Hit, Status } from "@/lib/types";
 import { KFW_LABEL } from "@/lib/kfw-profile";
+import { INSTITUTIONEN } from "@/lib/institutions";
 
 export const fmtDate = (d: string | null) =>
   d ? new Date(d).toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" }) : "Datum unbekannt";
@@ -32,6 +33,7 @@ export function HitCard({ hit, terms = [], picked, onPick, quote }: {
         <b>{hit.dokumentnummer}</b>
         <span>{fmtDate(hit.datum)}</span>
         {hit.vorgangstyp && <span className="tag">{hit.vorgangstyp}</span>}
+        {hit.institutionen?.map((id) => <span className="tag bezug" key={id}>{INSTITUTIONEN.find((i) => i.id === id)?.label}</span>)}
         {hit.tags.filter((t) => t.id !== "kfw" || !hit.kfwRelevanz).map((t) => <span key={t.id} className="tag bezug">{t.label}</span>)}
         {isOld(hit.datum) && <span className="warn" title="Antwort ist älter als 12 Monate – Aktualität prüfen">⏱ älter als 12 Monate</span>}
         <span className="spacer" />

@@ -10,6 +10,7 @@
     "data:init": "node scripts/init-data.mjs",
     "fetch": "tsx --env-file=.env.local scripts/fetch.ts",
     "tags": "tsx --env-file=.env.local scripts/tags.ts",
+    "institutions": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/institutions.ts",
     "ingest": "tsx --env-file=.env.local scripts/ingest.ts"
   },
   "dependencies": {

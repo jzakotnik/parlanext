@@ -2,7 +2,8 @@ import fs from "node:fs";
 import { embed } from "./azure";
 import { hasIndex } from "./env";
 import { DEMO_DOCS } from "./demo-data";
-import { loadStore, textPath } from "./store";
+import { loadDocuments, loadStore, textPath, type Doc } from "./store";
+import { erkenneInstitutionen, passtInstitution, type Institution } from "./institutions";
 import { tagRefs } from "./tags";
 import { kandidatenFilter, kfwSuchvarianten, mergeHit } from "./kfw-profile";
 import { bewerteKfw } from "./kfw";
@@ -30,14 +31,52 @@ export function bestPassage(text: string, q: string, max = 700) {
   return best.length > max ? best.slice(0, max) + " …" : best;
 }
 
-const passes = (d: { tags: string[]; vorgangstyp: string | null; datum: string | null }, f: Filter) =>
+const passes = (d: { tags: string[]; vorgangstyp: string | null; datum: string | null; institutionen?: Institution[] }, f: Filter) =>
   (!f.tags?.length || f.tags.every((t) => d.tags.includes(t))) && (!f.typ || d.vorgangstyp === f.typ) &&
-  (!f.von || (d.datum ?? "") >= f.von) && (!f.bis || (d.datum ?? "9999") <= f.bis);
+  (!f.von || (d.datum ?? "") >= f.von) && (!f.bis || (d.datum ?? "9999") <= f.bis) &&
+  passtInstitution(d.institutionen, f.institutionen);
+
+function institutionen(d: Doc) {
+  // Einmal pro Dokument und Katalogversion; unabhängig von der angezeigten Passage.
+  return d.institutionen ??= erkenneInstitutionen([d.titel, ...d.deskriptoren, readText(d.id)].join("\n"));
+}
+
+function documentHit(d: Doc, passage: string, relevanz: number): Hit {
+  return {
+    id: d.id, dokumentnummer: d.dokumentnummer, datum: d.datum, titel: d.titel, vorgangstyp: d.vorgangstyp,
+    tags: tagRefs(d.tags), pdf_url: `/api/pdf/${encodeURIComponent(d.id)}`, passage, relevanz,
+    institutionen: institutionen(d),
+  };
+}
+
+/** Neueste Antworten, vollständig vor dem Seitenlimit gefiltert; keine KI-Aufrufe. */
+export function browseAntworten(f: Filter = {}, limit = 100, offset = 0): { hits: Hit[]; total: number } {
+  const store = loadDocuments();
+  if (!store) {
+    const docs = DEMO_DOCS.map((d) => ({ ...d, institutionen: erkenneInstitutionen(`${d.titel}\n${d.text}`) }))
+      .filter((d) => passes(d, f)).sort((a, b) => b.datum.localeCompare(a.datum));
+    return {
+      hits: docs.slice(offset, offset + limit).map((d) => ({
+        id: d.id, dokumentnummer: d.dokumentnummer, datum: d.datum, titel: d.titel, vorgangstyp: d.vorgangstyp,
+        tags: tagRefs(d.tags), pdf_url: null, passage: d.text.slice(0, 600), relevanz: 0, demo: true, institutionen: d.institutionen,
+      })),
+      total: docs.length,
+    };
+  }
+  const docs = [...store.docs.values()];
+  if (f.institutionen?.length) docs.forEach(institutionen);
+  const filtered = docs.filter((d) => passes(d, f)).sort((a, b) =>
+    (b.datum ?? "").localeCompare(a.datum ?? "") || a.id.localeCompare(b.id));
+  return {
+    hits: filtered.slice(offset, offset + limit).map((d) => documentHit(d, readText(d.id).slice(0, 600), 0)),
+    total: filtered.length,
+  };
+}
 
 // ---------------------------------------------------------------- Demo-Modus
 function demoSearch(query: string, f: Filter, limit: number): Hit[] {
   const qs = tokens(query).map(stem);
-  return DEMO_DOCS.filter((d) => passes(d, f))
+  return DEMO_DOCS.map((d) => ({ ...d, institutionen: erkenneInstitutionen(`${d.titel}\n${d.text}`) })).filter((d) => passes(d, f))
     .map((d) => {
       const hay = (d.titel + " " + d.deskriptoren.join(" ") + " " + d.text).toLowerCase();
       const hit = qs.filter((t) => hay.includes(t)).length;
@@ -48,7 +87,7 @@ function demoSearch(query: string, f: Filter, limit: number): Hit[] {
     .slice(0, limit)
     .map(({ d, relevanz }) => ({
       id: d.id, dokumentnummer: d.dokumentnummer, datum: d.datum, titel: d.titel, vorgangstyp: d.vorgangstyp,
-      tags: tagRefs(d.tags), pdf_url: null, passage: bestPassage(d.text, query), relevanz, demo: true,
+      tags: tagRefs(d.tags), pdf_url: null, passage: bestPassage(d.text, query), relevanz, demo: true, institutionen: d.institutionen,
     }));
 }
 
@@ -56,22 +95,15 @@ function demoSearch(query: string, f: Filter, limit: number): Hit[] {
 // Vektoren (Azure-Embeddings) + Stichwortsuche, per Reciprocal Rank Fusion – im Speicher, ohne Datenbank.
 export async function searchAntworten(query: string, f: Filter = {}, limit = 10): Promise<Hit[]> {
   f = kandidatenFilter(f);
+  if (!query.trim()) return browseAntworten(f, limit).hits;
   const store = hasIndex() ? loadStore() : null;
   if (!store) return demoSearch(query, f, limit);
+  if (f.institutionen?.length) store.docs.forEach(institutionen);
 
   const toHit = (docId: string, passage: string, relevanz: number): Hit => {
     const d = store.docs.get(docId)!;
-    return {
-      id: d.id, dokumentnummer: d.dokumentnummer, datum: d.datum, titel: d.titel, vorgangstyp: d.vorgangstyp,
-      tags: tagRefs(d.tags), pdf_url: `/api/pdf/${encodeURIComponent(d.id)}`, passage, relevanz,
-    };
+    return documentHit(d, passage, relevanz);
   };
-
-  if (!query.trim()) {
-    return [...store.docs.values()].filter((d) => passes(d, f))
-      .sort((a, b) => (b.datum ?? "").localeCompare(a.datum ?? "")).slice(0, limit)
-      .map((d) => toHit(d.id, readText(d.id).slice(0, 600), 0));
-  }
 
   const { chunks, vectors, dim, docs } = store;
   const ok = chunks.map((c) => docs.has(c.doc) && passes(docs.get(c.doc)!, f));
@@ -131,6 +163,7 @@ export async function searchAntworten(query: string, f: Filter = {}, limit = 10)
 
 /** Breitere Suche und anschließende Relevanzbewertung für den Suchbrowser. */
 export async function searchMitKfw(query: string, f: Filter = {}, limit = 20): Promise<Hit[]> {
+  if (!query.trim()) return browseAntworten(f, limit).hits;
   if (!f.kfwRelevanz) return searchAntworten(query, f, limit);
   const queries = [...new Set([query, ...kfwSuchvarianten(query)].filter((q) => q.trim()))];
   const pool = new Map<string, Hit>();
@@ -153,7 +186,7 @@ function readText(id: string) {
 }
 
 export async function getAntwort(id: string) {
-  const store = hasIndex() ? loadStore() : null;
+  const store = hasIndex() ? loadDocuments() : null;
   if (!store) {
     const d = DEMO_DOCS.find((x) => x.id === id);
     return d ? { ...d, tags: tagRefs(d.tags), pdf_url: null as string | null, demo: true } : null;

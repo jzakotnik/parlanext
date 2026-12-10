@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "./env";
+import { erkenneInstitutionen, type Institution } from "./institutions";
 
 export const FOLDERS = [
   { dir: "kleine_anfragen", typ: "Kleine Anfrage" },
@@ -24,16 +25,45 @@ export type Doc = {
   urheber: string | null;
   folder: string;
   datei: string; // Dateiname der PDF im Ordner
+  institutionen?: Institution[];
 };
 
 export type Chunk = { doc: string; ord: number; content: string; typ?: string; nr?: string };
 
-type Store = { docs: Map<string, Doc>; chunks: Chunk[]; vectors: Float32Array; dim: number; mtime: number; lows?: string[] };
-const g = globalThis as unknown as { __store?: Store };
+type DocumentStore = { docs: Map<string, Doc>; key: string };
+type Store = DocumentStore & { chunks: Chunk[]; vectors: Float32Array; dim: number; lows?: string[] };
+const g = globalThis as unknown as { __store?: Store; __documents?: DocumentStore };
 
 export const indexDir = () => path.join(env.dataDir, "index");
 export const textPath = (id: string) => path.join(indexDir(), "texts", `${safeId(id)}.txt`);
 export const safeId = (id: string) => id.replace(/[^a-zA-Z0-9._-]+/g, "_");
+
+function fileKey(files: string[]) {
+  return files.map((file) => {
+    const stat = fs.existsSync(file) ? fs.statSync(file) : null;
+    return `${file}:${stat?.mtimeMs}:${stat?.size}`;
+  }).join("|");
+}
+const institutionSourceKey = () => fileKey([path.join(indexDir(), "manifest.json"),
+  ...FOLDERS.map(({ dir }) => path.join(env.dataDir, dir, "metadaten.jsonl"))]);
+
+/** Vorberechnete Nennungen halten auch den ersten Institutionsfilter schnell. */
+export function writeInstitutionIndex() {
+  const sourceKey = institutionSourceKey();
+  const done = new Set<string>(JSON.parse(fs.readFileSync(path.join(indexDir(), "manifest.json"), "utf8")).docs ?? []);
+  const institutionen: Record<string, Institution[]> = {};
+  for (const d of readMetadata().filter((d) => done.has(d.id))) {
+    const file = textPath(d.id);
+    const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+    institutionen[d.id] = erkenneInstitutionen([d.titel, ...d.deskriptoren, text].join("\n"));
+  }
+  if (sourceKey !== institutionSourceKey()) throw new Error("Der Dokumentbestand wurde während der Zuordnung geändert. Bitte erneut ausführen.");
+  const file = path.join(indexDir(), "institutions.json");
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, JSON.stringify({ version: 1, sourceKey, institutionen }));
+  fs.renameSync(temporary, file);
+  return institutionen;
+}
 
 /** Liest die metadaten.jsonl beider Ordner. Feldnamen sind tolerant (siehe README). */
 export function readMetadata(): Doc[] {
@@ -72,14 +102,14 @@ export function readMetadata(): Doc[] {
   return out;
 }
 
-export function loadStore(): Store | null {
+/** Leichter Dokumentkatalog für Stöbern und Volltexte, ohne Vektoren und Chunks. */
+export function loadDocuments(): DocumentStore | null {
   const manifest = path.join(indexDir(), "manifest.json");
   if (!fs.existsSync(manifest)) return null;
-  const tf = path.join(indexDir(), "tags.json");
-  const mtime = fs.statSync(manifest).mtimeMs + (fs.existsSync(tf) ? fs.statSync(tf).mtimeMs : 0);
-  if (g.__store && g.__store.mtime === mtime) return g.__store;
-
-  const m = JSON.parse(fs.readFileSync(manifest, "utf8")) as { dim: number; chunks: number };
+  const files = [manifest, path.join(indexDir(), "tags.json"), path.join(indexDir(), "flags.json"),
+    path.join(indexDir(), "institutions.json"), ...FOLDERS.map(({ dir }) => path.join(env.dataDir, dir, "metadaten.jsonl"))];
+  const key = fileKey(files);
+  if (g.__documents?.key === key) return g.__documents;
   const done = new Set<string>(JSON.parse(fs.readFileSync(manifest, "utf8")).docs ?? []);
   // Tags: vom Ingest bzw. "npm run tags" aus dem Volltext abgeleitet (index/tags.json); Altbestand: flags.json
   const tagsFile = path.join(indexDir(), "tags.json");
@@ -89,9 +119,25 @@ export function loadStore(): Store | null {
     : fs.existsSync(flagsFile)
       ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync(flagsFile, "utf8")) as Record<string, { kfw: boolean; bmz: boolean }>).map(([id, f]) => [id, [...(f.kfw ? ["kfw"] : []), ...(f.bmz ? ["bmz"] : [])]]))
       : {};
+  let institutions: Record<string, Institution[]> = {};
+  try {
+    const cached = JSON.parse(fs.readFileSync(path.join(indexDir(), "institutions.json"), "utf8"));
+    if (cached.version === 1 && cached.sourceKey === institutionSourceKey()) institutions = cached.institutionen;
+  } catch { /* Ohne aktuellen Cache werden Nennungen bei Bedarf aus dem Volltext ermittelt. */ }
   const docs = new Map(
-    readMetadata().filter((d) => done.has(d.id)).map((d) => [d.id, { ...d, tags: [...new Set([...d.tags, ...(tagMap[d.id] ?? [])])] }]),
+    readMetadata().filter((d) => done.has(d.id)).map((d) => [d.id, {
+      ...d, tags: [...new Set([...d.tags, ...(tagMap[d.id] ?? [])])], institutionen: institutions[d.id],
+    }]),
   );
+  g.__documents = { docs, key };
+  return g.__documents;
+}
+
+export function loadStore(): Store | null {
+  const documents = loadDocuments();
+  if (!documents) return null;
+  if (g.__store?.key === documents.key) return g.__store;
+  const m = JSON.parse(fs.readFileSync(path.join(indexDir(), "manifest.json"), "utf8")) as { dim: number; chunks: number };
   const chunks = fs
     .readFileSync(path.join(indexDir(), "chunks.jsonl"), "utf8")
     .split("\n")
@@ -102,7 +148,7 @@ export function loadStore(): Store | null {
   // Ohne Kopie als Float32-Sicht auf den Dateipuffer (nur kopieren, falls nicht 4-Byte-ausgerichtet)
   const len = m.chunks * m.dim;
   const vectors = buf.byteOffset % 4 === 0 ? new Float32Array(buf.buffer, buf.byteOffset, len) : new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + len * 4));
-  g.__store = { docs, chunks, vectors, dim: m.dim, mtime };
+  g.__store = { ...documents, chunks, vectors, dim: m.dim };
   return g.__store;
 }
 
